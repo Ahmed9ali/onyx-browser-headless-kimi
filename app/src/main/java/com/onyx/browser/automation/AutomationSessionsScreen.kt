@@ -66,7 +66,6 @@ fun AutomationSessionsScreen(
     val context = LocalContext.current
     val sessions by AutomationSessionManager.registry.sessions.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var limit by remember { mutableLongStateOf(AutomationSessionManager.maxConcurrent(context).toLong()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
     Column(
@@ -104,25 +103,19 @@ fun AutomationSessionsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            // how many may run at once
-            Row(
+            // The current AutomationEngine is a process-wide singleton; queued sessions are deliberately serialized.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(AutomationTheme.colors.backgrounds.surface)
                     .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Parallel sessions", color = AutomationTheme.colors.text.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Up to $limit at once. The device allows ${AutomationSessionManager.safeLimit()} right now (memory and CPU); more are queued.",
-                        color = AutomationTheme.colors.text.secondary, fontSize = 12.sp,
-                    )
-                }
-                CompactButton(text = "-", modifier = Modifier.width(44.dp), onClick = { limit = (limit - 1).coerceAtLeast(1); AutomationSessionManager.setMaxConcurrent(context, limit.toInt()) })
-                Spacer(Modifier.width(8.dp))
-                CompactButton(text = "+", modifier = Modifier.width(44.dp), onClick = { limit = (limit + 1).coerceAtMost(4); AutomationSessionManager.setMaxConcurrent(context, limit.toInt()) })
+                Text("Session execution", color = AutomationTheme.colors.text.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "One background automation runs at a time to protect shared engine state. Additional sessions stay queued and start automatically when the active session finishes.",
+                    color = AutomationTheme.colors.text.secondary, fontSize = 12.sp,
+                )
             }
             Spacer(Modifier.height(12.dp))
 

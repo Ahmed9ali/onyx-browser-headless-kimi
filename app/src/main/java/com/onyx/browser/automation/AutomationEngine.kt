@@ -109,9 +109,15 @@ object AutomationEngine {
         val cur = currentWebView?.get()
         if (cur != null && isReallyVisible(cur)) return cur
         val tabWv = activeTabId?.let { webViewByTab[it]?.get() }
-        if (tabWv != null && isReallyVisible(tabWv)) { currentWebView = WeakReference(tabWv); return tabWv }
+        if (tabWv != null && isReallyVisible(tabWv)) {
+            if (ownedSessionWebView == null) currentWebView = WeakReference(tabWv)
+            return tabWv
+        }
         val any = knownWebViews.mapNotNull { it.get() }.lastOrNull { isReallyVisible(it) }
-        if (any != null) { currentWebView = WeakReference(any); return any }
+        if (any != null) {
+            if (ownedSessionWebView == null) currentWebView = WeakReference(any)
+            return any
+        }
         return cur ?: tabWv
     }
     private var scannerJs: String? = null
@@ -179,6 +185,12 @@ object AutomationEngine {
     private var currentProfile: ActiveAutomationProfile? = null
 
     var onAutomationFinished: ((Int) -> Unit)? = null
+    /** Session-only callbacks. Background sessions are serialized because this engine owns shared mutable state. */
+    internal var onOwnedSessionStateChanged: ((AutomationState) -> Unit)? = null
+    internal var onOwnedSessionStatusChanged: ((String) -> Unit)? = null
+    internal var onOwnedSessionProgressChanged: ((Int, Int) -> Unit)? = null
+    private var previousWebViewBeforeOwnedSession: WeakReference<WebView>? = null
+    private var ownedSessionWebView: WebView? = null
     var onDataExhaustedAction: ((String) -> Unit)? = null
 
     fun getAsyncBridge(): AutomationAsyncBridge = asyncBridge
@@ -201,12 +213,45 @@ object AutomationEngine {
         _state.postValue(newState)
         hudState = newState
         if (newState != AutomationState.IDLE) hudVisible = true
+        onOwnedSessionStateChanged?.invoke(newState)
     }
 
     private fun updateStatus(msg: String) {
         _statusMessage.postValue(msg)
         hudStatus = msg
+        onOwnedSessionStatusChanged?.invoke(msg)
         Log.d(TAG, "Status: $msg")
+    }
+
+    /** Attach the hidden session WebView without adding the visible recording HUD to it. */
+    internal fun attachOwnedSessionWebView(webView: WebView) {
+        previousWebViewBeforeOwnedSession = currentWebView
+        ownedSessionWebView = webView
+        currentWebView = WeakReference(webView)
+        try {
+            webView.addJavascriptInterface(
+                AutomationBridge(
+                    tabId = null,
+                    onFieldsDetectedCallback = { json, tabId -> onFieldsDetected(json, tabId) },
+                    onPageScannedCallback = { _, _ -> },
+                    onFillCompletedCallback = { _, _ -> },
+                    onStepSettledCallback = { _, _ -> },
+                    onElementRecordedCallback = { _, _ -> },
+                ),
+                "AutomationBridge",
+            )
+            webView.addJavascriptInterface(asyncBridge, ASYNC_BRIDGE_NAME)
+        } catch (e: Exception) {
+            Log.e(TAG, "attachOwnedSessionWebView bridge failed: ${e.message}")
+        }
+    }
+
+    internal fun detachOwnedSessionWebView(webView: WebView?) {
+        if (webView != null && currentWebView?.get() === webView) {
+            currentWebView = previousWebViewBeforeOwnedSession?.takeIf { it.get() != null }
+        }
+        previousWebViewBeforeOwnedSession = null
+        ownedSessionWebView = null
     }
 
     private fun updateProgress(done: Int, total: Int) {
@@ -214,6 +259,7 @@ object AutomationEngine {
         _totalTargetCount.postValue(total)
         hudCompleted = done
         hudTotal = total
+        onOwnedSessionProgressChanged?.invoke(done, total)
     }
 
     private fun checkRecorderHealth(webView: WebView) {
@@ -225,7 +271,7 @@ object AutomationEngine {
 
     fun attachWebView(webView: WebView, tabId: String? = null) {
         Log.d(TAG, "attachWebView tabId=$tabId")
-        currentWebView = WeakReference(webView)
+        if (ownedSessionWebView == null) currentWebView = WeakReference(webView)
         knownWebViews.removeAll { it.get() == null || it.get() === webView }
         knownWebViews.add(WeakReference(webView))
         if (tabId != null) { activeTabId = tabId; webViewByTab[tabId] = WeakReference(webView) }
@@ -245,9 +291,9 @@ object AutomationEngine {
             Log.e(TAG, "attachBridge failed: ${e.message}")
         }
 
-        mountHudOverlayIfNeeded(webView)
+        if (ownedSessionWebView == null) mountHudOverlayIfNeeded(webView)
 
-        val config = pendingBrowserConfig
+        val config = if (ownedSessionWebView == null) pendingBrowserConfig else null
         if (config != null) {
             pendingBrowserConfig = null
             Log.d(TAG, "attachWebView: consuming pendingBrowserConfig (script=${config.script?.name})")
@@ -268,13 +314,13 @@ object AutomationEngine {
 
     fun detachWebView() {
         Log.d(TAG, "detachWebView")
-        currentWebView = null
+        if (ownedSessionWebView == null) currentWebView = null
         _detectedFieldCount.postValue(0)
     }
 
     fun onPageFinished(webView: WebView) {
         // the page that just finished loading in a visible WebView is the one the person is using
-        if (currentWebView?.get() !== webView && isReallyVisible(webView)) currentWebView = WeakReference(webView)
+        if (ownedSessionWebView == null && currentWebView?.get() !== webView && isReallyVisible(webView)) currentWebView = WeakReference(webView)
         if (hudMode == HudMode.Recording && hudRecordingPhase == RecordingPhase.Capturing) {
             loadRecorder()?.let { js ->
                 webView.evaluateJavascript(js) { Log.d(TAG, "Recorder injected onPageFinished") }
@@ -1252,7 +1298,7 @@ object AutomationEngine {
             updateStatus("Waiting for browser tab...")
             return
         }
-        mountHudOverlayIfNeeded(webView)
+        if (webView !== ownedSessionWebView) mountHudOverlayIfNeeded(webView)
         automationJob?.cancel()
         webView.evaluateJavascript("try { window.__automation_active = true; } catch(_) {}", null)
         automationJob = scope.launch {

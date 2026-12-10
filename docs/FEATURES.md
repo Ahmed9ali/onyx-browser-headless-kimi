@@ -78,12 +78,16 @@ Single source of truth for Onyx Browser capabilities and status.
 
 ---
 
-## 7. UI & Theming
+## 7. Automation
+
+- `[-]` **Background Script Sessions**: Headless-mode script launch, per-session status/log history, Stop/Retry/Remove controls, hidden WebView watch mode, WebView profile isolation where supported, and FIFO queueing. Execution is intentionally serialized because the current `AutomationEngine` is a singleton; true parallel execution requires moving all engine state into independent instances.
+
+## 8. UI & Theming
 
 - `[x]` **Jetpack Compose & Material 3 (`OnyxTheme`)**: Compose UI across settings, hubs (Bookmarks, History, Downloads, UserScripts), menus, and dialogs with dynamic accent color, `tonalElevation = 0.dp` neutral surfaces, Light/Dark/AMOLED themes, Force Dark Web Contents, Top/Bottom address bar placement, scroll auto-hide, 76dp pull-to-refresh, drag-to-reorder homepage shortcuts, and adaptive launcher icons.
 
 ---
 
-## 8. Roadmap
+## 9. Roadmap
 
 - `[-]` **WebGL Shader Compatibility**: Ongoing polyfills for complex WebGL shaders on older mobile GPUs.

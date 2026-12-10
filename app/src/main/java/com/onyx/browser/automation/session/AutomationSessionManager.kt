@@ -11,6 +11,7 @@ import android.util.Log
 import android.widget.Toast
 import com.onyx.browser.automation.AutomationConfig
 import com.onyx.browser.automation.AutomationEngine
+import com.onyx.browser.automation.HudMode
 import com.onyx.browser.automation.AutomationEngineCore
 import com.onyx.browser.automation.AutomationScript
 import com.onyx.browser.automation.AutomationState
@@ -19,10 +20,9 @@ import java.lang.ref.WeakReference
 import java.util.UUID
 
 /**
- * Starts, queues, stops and retries background (headless) sessions. Every session owns: its engine instance (own run state,
- * variables and progress), its hidden WebView (own cookie profile where the WebView supports it), its log, and its temporary
- * inbox. Admission goes through [AutomationConcurrencyManager]: when the device cannot carry another session it is QUEUED and
- * starts when one ends. Call everything from the main thread (the engines run there).
+ * Starts, queues, stops and retries background (headless) sessions. Each session owns its hidden WebView (with a separate
+ * cookie profile where supported), log, and temporary inbox. The current AutomationEngine is process-wide, so execution is
+ * deliberately serialized: queued sessions start only after the active session releases the engine. Call from the main thread.
  */
 object AutomationSessionManager {
     private const val TAG = "AutomationSessions"
@@ -51,7 +51,7 @@ object AutomationSessionManager {
         return null
     }
 
-    private fun currentDecor(): ViewGroup? = topDecor?.get() ?: AutomationEngine.visibleRootView()
+    private fun currentDecor(): ViewGroup? = topDecor?.get()
 
     /** Follows whichever screen of the app is in front, so every hidden page stays attached to a visible window. */
     private fun ensureTracking(app: Application) {
@@ -85,9 +85,8 @@ object AutomationSessionManager {
 
     private fun concurrency(): AutomationConcurrencyManager {
         concurrencyManager?.let { return it }
-        val saved = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getInt(KEY_MAX, AutomationConcurrencyManager.DEFAULT_LIMIT)
-            ?: AutomationConcurrencyManager.DEFAULT_LIMIT
-        return AutomationConcurrencyManager({ probe() }, saved).also { concurrencyManager = it }
+        // AutomationEngine is a singleton today; serializing sessions prevents cross-session state corruption.
+        return AutomationConcurrencyManager({ probe() }, 1).also { concurrencyManager = it }
     }
 
     private fun probe(): AutomationConcurrencyManager.Resources {
@@ -107,10 +106,12 @@ object AutomationSessionManager {
         return concurrency().userLimit
     }
 
-    /** The limit the user asked for (1..4). The number actually used can be lower: see [safeLimit]. */
+    /** Kept for API compatibility; the singleton engine currently permits one active session. */
+    @Suppress("UNUSED_PARAMETER")
     fun setMaxConcurrent(context: Context, value: Int) {
         appContext = context.applicationContext
-        val v = value.coerceIn(1, AutomationConcurrencyManager.HARD_MAX)
+        // Keep the preference/API compatible while the shared engine supports one active execution only.
+        val v = 1
         concurrency().userLimit = v
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt(KEY_MAX, v)?.apply()
         while (true) { val next = concurrency().promote() ?: break; launch(next) }
@@ -124,6 +125,18 @@ object AutomationSessionManager {
         (appContext as? Application)?.let { ensureTracking(it) }
         activityOf(context)?.window?.decorView?.let { topDecor = WeakReference(it as ViewGroup) }
         VaultRepository.init(context)
+        val visibleState = AutomationEngine.state.value
+        val visibleRunActive = visibleState != null && visibleState !in setOf(
+            AutomationState.IDLE,
+            AutomationState.COMPLETED,
+            AutomationState.ERROR,
+            AutomationState.WAITING_CAPTCHA_HUMAN,
+            AutomationState.WAITING_DATA_EXHAUSTED,
+        )
+        if (live.isEmpty() && (visibleRunActive || AutomationEngine.hudMode == HudMode.Recording)) {
+            Toast.makeText(context, "Stop the current visible automation or recording before starting a background session.", Toast.LENGTH_LONG).show()
+            return null
+        }
         if (script.groupNames.isEmpty()) {
             Toast.makeText(context, "Script has no data assigned. Edit script first.", Toast.LENGTH_LONG).show()
             return null
@@ -160,7 +173,7 @@ object AutomationSessionManager {
         lv.engine = engine
         lv.host = host
         try {
-            val wv = host.create(currentDecor(), AutomationEngine.referenceUserAgent())
+            val wv = host.create(currentDecor(), null)
             registry.update(id) { it.copy(status = SessionStatus.RUNNING, startedAtMillis = System.currentTimeMillis(), currentOperation = "Starting") }
             logger?.log("Started" + (host.profileName?.let { " with its own cookie profile" } ?: " (cookies shared with the browser: this WebView has no profile support)"))
             AutomationBackgroundService.sync(ctx, concurrency().runningCount())
@@ -173,9 +186,8 @@ object AutomationSessionManager {
                 targetRepeatCount = lv.repeat,
                 humanize = script.humanize,
                 script = script,
-                headless = true,
             )
-            engine.runOwnedSession(ctx, wv, config, listenerFor(id), host.profileName)
+            engine.runOwnedSession(ctx, wv, config, listenerFor(id))
         } catch (e: Exception) {
             Log.e(TAG, "launch failed: ${e.message}", e)
             finish(id, SessionStatus.FAILED, "Could not start the hidden browser: ${e.message}")

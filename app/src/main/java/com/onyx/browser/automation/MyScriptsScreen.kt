@@ -144,8 +144,12 @@ fun MyScriptsScreen(
                 val times = (runCountInput.toIntOrNull() ?: 1).coerceIn(1, 999)
                 scriptToRun = null
                 if (runHeadless != script.headless) AutomationScriptRepository.saveScript(script.copy(headless = runHeadless))
-                AutomationEngine.launchScriptFromList(script, screenContext, times, runHeadless)
-                if (runHeadless) onOpenSessions()
+                if (runHeadless) {
+                    com.onyx.browser.automation.session.AutomationSessionManager.start(screenContext, script.copy(headless = true), times)
+                    onOpenSessions()
+                } else {
+                    AutomationEngine.launchScriptFromList(script, screenContext, times)
+                }
             },
             onDismiss = { scriptToRun = null },
             extra = {
