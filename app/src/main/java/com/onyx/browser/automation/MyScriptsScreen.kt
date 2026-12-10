@@ -25,6 +25,7 @@ import com.onyx.browser.R.drawable
 fun MyScriptsScreen(
     onBack: () -> Unit,
     onScriptClick: (String) -> Unit,
+    onOpenSessions: () -> Unit = {},
 ) {
     var scriptToDelete by remember { mutableStateOf<String?>(null) }
     var scriptToRename by remember { mutableStateOf<String?>(null) }
@@ -127,6 +128,8 @@ fun MyScriptsScreen(
     }
 
     scriptToRun?.let { script ->
+        // Headless ON: runs in the background (watch it in Sessions). OFF: opens in a normal visible tab. The last choice is remembered per script.
+        var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
         VaultRepository.init(screenContext)
         val available = VaultRepository.groups.value
             .filter { g -> script.groupNames.any { it.equals(g.name, ignoreCase = true) } }
@@ -140,9 +143,19 @@ fun MyScriptsScreen(
             onConfirm = {
                 val times = (runCountInput.toIntOrNull() ?: 1).coerceIn(1, 999)
                 scriptToRun = null
-                AutomationEngine.launchScriptFromList(script, screenContext, times)
+                if (runHeadless != script.headless) AutomationScriptRepository.saveScript(script.copy(headless = runHeadless))
+                AutomationEngine.launchScriptFromList(script, screenContext, times, runHeadless)
+                if (runHeadless) onOpenSessions()
             },
             onDismiss = { scriptToRun = null },
+            extra = {
+                DdgSwitchRow(
+                    title = "Headless",
+                    subtitle = if (runHeadless) "Runs in the background with no visible tab. Watch it in Sessions." else "Runs in a normal visible tab.",
+                    checked = runHeadless,
+                    onCheckedChange = { runHeadless = it },
+                )
+            },
         )
     }
 

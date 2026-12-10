@@ -57,7 +57,7 @@ fun GroupDetailScreen(
     var editingIndex by remember { mutableIntStateOf(-1) }
     var editingFieldType by remember { mutableStateOf("") }
     var editingValue by remember { mutableStateOf("") }
-    var editingCopies by remember { mutableStateOf("") }   // extra copies of the entry being edited
+    var repeatCopiesText by remember { mutableStateOf("2") }
 
     Box(
         modifier = Modifier
@@ -175,7 +175,7 @@ fun GroupDetailScreen(
                     entries.forEachIndexed { index, entry ->
                         DdgCard(
                             onClick = {
-                                editingIndex = index; editingCopies = ""
+                                editingIndex = index
                                 editingFieldType = entry.fieldType
                                 editingValue = entry.value
                             },
@@ -400,13 +400,37 @@ fun GroupDetailScreen(
                         label = "Value",
                         singleLine = false,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    DdgTextField(
-                        value = editingCopies,
-                        onValueChange = { editingCopies = it.filter { c -> c.isDigit() }.take(3) },
-                        label = "Add extra copies of this entry (e.g. 3)",
-                        singleLine = true,
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Use this value in several runs: adds extra copies right after this entry.",
+                        color = AutomationTheme.colors.text.secondary,
+                        fontFamily = VarelaRound,
+                        fontSize = 12.sp,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DdgTextField(
+                            value = repeatCopiesText,
+                            onValueChange = { repeatCopiesText = it.filter { c -> c.isDigit() }.take(3) },
+                            label = "Extra copies",
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DdgSecondaryButton(
+                            text = "Repeat",
+                            modifier = Modifier.weight(1f),
+                            enabled = (repeatCopiesText.toIntOrNull() ?: 0) > 0,
+                            onClick = {
+                                val n = VaultRepository.repeatEntry(groupName, editingIndex, repeatCopiesText.toIntOrNull() ?: 0)
+                                Toast.makeText(context, "Added $n more cop${if (n == 1) "y" else "ies"}", Toast.LENGTH_SHORT).show()
+                                editingIndex = -1
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -428,8 +452,6 @@ fun GroupDetailScreen(
                                     newFieldType = editingFieldType.trim().ifBlank { "text" },
                                     newValue = editingValue.trim(),
                                 )
-                                VaultRepository.duplicateEntry(groupName, editingIndex, editingCopies.toIntOrNull() ?: 0)
-                                editingCopies = ""
                                 editingIndex = -1
                             },
                         )

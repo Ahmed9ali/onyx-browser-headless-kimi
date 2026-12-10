@@ -128,11 +128,123 @@
     try {
       if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return null;
       if (el.type === "password" || el.type === "email" || el.type === "tel" || el.type === "number") return null;
-      const h = el.closest("[class*='control' i],[class*='select' i],[role=combobox]");
-      if (h && h !== el && (el.readOnly || el.getAttribute("role") === "combobox" || /select|control/i.test(String(h.className || "")))) return h;
+      const par = el.parentElement;
+      let h = par && par.closest ? par.closest("[class*='control' i],[class*='select' i],[class*='combobox' i],[role=combobox]") : null;
+      if (h && h !== el && (el.readOnly || el.getAttribute("role") === "combobox" || /select|control|combobox/i.test(String(h.className || "")))) return h;
+      // unknown class names: a combobox input is the small part of a wider box two levels up
+      if (el.getAttribute("role") === "combobox" && par && par.parentElement) return par.parentElement;
     } catch (_) {}
     return null;
   }
+
+  // ======== v38: ONE pending-dropdown state ========
+  // When a control that could be a drop-down is tapped we watch what appears next (MutationObserver). A popup that is a LIST of values
+  // (3+ repeated short rows, no form fields) owns every tap inside it: the row, its search box, an index letter. Those taps are never steps.
+  // The rows are counted as the largest group of repeated visible siblings (no class names). The control keeps ONE field id (FIDMAP):
+  // opening it again re-uses that id, so the engine never makes a second step.
+  const FIDMAP = new WeakMap();
+  let PD = null, PDX = null;
+  const PD_KEY = "__ddgPendingDropdown";
+  function pdVisible(n) {
+    try {
+      if (!n || n.nodeType !== 1 || !n.isConnected) return false;
+      const r = n.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) return false;
+      const cs = getComputedStyle(n);
+      return cs.display !== "none" && cs.visibility !== "hidden" && cs.opacity !== "0";
+    } catch (_) { return false; }
+  }
+  function dropdownKey(el) {
+    try {
+      const h = selectHostOf(el); if (h) return h;
+      const c = el.closest && el.closest("[class*='select__control' i],[class*='-control' i]");
+      if (c) return c;
+    } catch (_) {}
+    return el;
+  }
+  // the largest group of repeated, visible, short-text siblings inside root
+  function rowGroup(root) {
+    let best = [];
+    try {
+      const all = root.querySelectorAll("*"); let seen = 0;
+      const parents = [root];
+      for (let i = 0; i < all.length && i < 4000; i++) if (all[i].children.length >= 3) parents.push(all[i]);
+      for (let i = 0; i < parents.length && seen < 800; i++) {
+        const par = parents[i], groups = {};
+        for (let k = 0; k < par.children.length && k < 600; k++) {
+          const c = par.children[k]; seen++;
+          const tx = (c.innerText || c.textContent || "").replace(/\s+/g, " ").trim();
+          if (!tx || tx.length > 90) continue;
+          if (/^(INPUT|TEXTAREA|SCRIPT|STYLE|HR|BR|SVG|IMG)$/i.test(c.tagName)) continue;
+          const key = c.tagName + "." + String(c.getAttribute("role") || "") + "." + String((typeof c.className === "string" ? c.className : "").split(/\s+/)[0] || "");
+          (groups[key] = groups[key] || []).push(c);
+        }
+        for (const key in groups) if (groups[key].length > best.length) best = groups[key];
+      }
+      best = best.filter(pdVisible);
+    } catch (_) {}
+    return best;
+  }
+  function pdScrolls(root, rows) {
+    try {
+      let q = rows.length ? rows[0].parentElement : root;
+      for (let d = 0; q && d < 6; d++, q = q.parentElement) {
+        const oy = getComputedStyle(q).overflowY;
+        if (/(auto|scroll)/.test(oy) && q.scrollHeight > q.clientHeight + 6) return true;
+        if (q === root) break;
+      }
+    } catch (_) {}
+    return false;
+  }
+  function pdSearchIn(root, host) {
+    try {
+      const ins = root.querySelectorAll("input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='password'])");
+      for (let i = 0; i < ins.length; i++) { const x = ins[i]; if (host && (host === x || host.contains(x))) continue; if (pdVisible(x)) return true; }
+    } catch (_) {}
+    return false;
+  }
+  function pdLinky(rows) {
+    let n = 0; for (let i = 0; i < rows.length; i++) { const a = rows[i].closest && rows[i].closest("a[href]") || rows[i].querySelector("a[href]"); if (a && !/^(#|javascript:)/i.test(a.getAttribute("href") || "#")) n++; }
+    return rows.length > 0 && n / rows.length >= 0.5;
+  }
+  // a popup qualifies when it is a list of short values and not a form
+  function pdPopupInfo(root) {
+    try {
+      if (!pdVisible(root) || (PD && (root === PD.host || root.contains(PD.host)))) return null;
+      if (root.querySelector("input[type='password'],input[type='email'],input[type='tel'],textarea,form")) return null;
+      const rows = rowGroup(root);
+      if (rows.length < 3) return null;
+      let tl = 0; rows.forEach(function (r) { tl += (r.innerText || r.textContent || "").trim().length; });
+      if (tl / rows.length > 45) return null;
+      if (pdLinky(rows)) return null;
+      return { root: root, rows: rows, scroll: pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) };
+    } catch (_) { return null; }
+  }
+  function pdFind(el) {
+    if (!PD || !el) return null;
+    if (Date.now() - PD.at > 45000) { pdStop(); return null; }
+    for (const root of PD.popups) {
+      if (root.contains(el) || root === el) { const inf = pdPopupInfo(root); if (inf) return inf; }
+    }
+    return null;
+  }
+  function pdStop() { try { if (PD && PD.obs) PD.obs.disconnect(); } catch (_) {} PD = null; try { sessionStorage.removeItem(PD_KEY); } catch (_) {} }
+  function pdStart(control, host, fid, type, openerText, css) {
+    pdStop();
+    PD = { el: control, host: host, fid: fid, type: type, at: Date.now(), popups: new Set(), obs: null, openerText: openerText || "" };
+    try {
+      PD.obs = new MutationObserver(function (muts) {
+        for (let i = 0; i < muts.length && i < 200; i++) {
+          const m = muts[i];
+          if (m.type === "childList") m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && n !== host && !n.contains(host)) PD && PD.popups.add(n); });
+          else if (m.target && m.target.nodeType === 1 && m.target !== host && !m.target.contains(host) && !host.contains(m.target)) PD && PD.popups.add(m.target);
+        }
+      });
+      PD.obs.observe(document.body || document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden", "aria-hidden", "aria-expanded"] });
+    } catch (_) {}
+    try { sessionStorage.setItem(PD_KEY, JSON.stringify({ fid: fid, type: type, at: Date.now(), css: css || "", url: location.href })); } catch (_) {}
+  }
+  try { const j0 = JSON.parse(sessionStorage.getItem(PD_KEY) || "null"); if (j0 && Date.now() - j0.at < 45000) PDX = j0; } catch (_) {}
   let lastTextCap = null;   // v35: the last text box recorded (a year list's search box)
   let lastChoiceEl = null, lastChoiceAt = 0;   // v31: custom drop-down recorded as a "choice" step
   let lastWheelCol = null, lastWheelAt = 0;
@@ -655,6 +767,8 @@
     }
     if (isTextInput && /\be-?mail\s*(?:\/|\||or|and)\s*(?:mobile|phone|tel)|(?:mobile|phone|tel)\s*(?:\/|\||or)\s*e-?mail/i.test(own + " " + context)) return "emailMobile";
     if (/\b(user\s*name|username|user\s*id|userid|login\s*name|screen\s*name)\b/.test(own) && !/\b(e-?mail|password|phone)\b/.test(own)) return "username";
+    // v38: "Area Code" / 区号 beside a phone box is the dial-code picker (the NOT_CC words above are already removed)
+    if ((/\barea\s*code\b|区号|區號|국가번호|국가\s*코드/i.test(own + " " + context)) && (tag !== "input" || el.readOnly || !el.value || /^\+?\d{0,4}$/.test(String(el.value || "").trim())) && nearPhoneInput(el)) return "countryCode";
     if (freshContext === "countryCode" ||
         /\b(country\s*(calling\s*)?code|calling\s*code|dial(?:ling)?\s*code|phone\s*code|international\s*prefix)\b/.test(c) ||
         /\b(iti__selected-flag|countrycode|country-code|dialcode|dial-code)\b/.test(own)) return "countryCode";
@@ -1272,7 +1386,7 @@
 
     // v29: a caption / overlay / wrapper over a text box (floating labels): the step belongs to the one input inside
     try {
-      if (!/^(INPUT|TEXTAREA|SELECT|BUTTON|A|LABEL)$/.test(actual.tagName) && !actual.isContentEditable) {
+      if (!/^(INPUT|TEXTAREA|SELECT|BUTTON|A|LABEL)$/.test(actual.tagName) && !actual.isContentEditable && !pdFind(actual)) {
         let w = actual;
         for (let d = 0; w && d < 3 && w !== document.body; d++, w = w.parentElement) {
           const ins = w.querySelectorAll("input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']),textarea");
@@ -1350,7 +1464,7 @@
       }
 
       // v29: a floating label / wrapper tapped instead of its input (Vinted "Email", "Username"): use the one input inside
-      if (actual && !wheel && !dialTrigger) {
+      if (actual && !wheel && !dialTrigger && !pdFind(actual)) {
         try {
           const atag = (actual.tagName || "").toLowerCase();
           const arole = (actual.getAttribute("role") || "").toLowerCase();
@@ -1438,6 +1552,49 @@
           !/\b(menu|navigation|nav|toggle|hamburger|more|options?\s*menu|account)\b/i.test((actual.getAttribute("aria-label") || "") + " " + (actual.getAttribute("class") || "")) && actual.getAttribute("aria-haspopup") !== "menu") {
         isChoice = true; customChoice = true;
       }
+      // v38: a tap inside the popup the pending dropdown opened (row, search box, index, close) is part of that dropdown, never a step
+      if (!wheel && !PD && PDX) {
+        // the list opened on a NEW page (nerdwallet): the field was remembered across the navigation
+        if (now - PDX.at > 45000) { PDX = null; try { sessionStorage.removeItem(PD_KEY); } catch (_) {} }
+        else {
+          const rowsX = rowGroup(document.body);
+          const inRows = rowsX.some(function (r) { return r.contains(actual) || r === actual; });
+          if (rowsX.length >= 10 && (inRows || isTextField(actual))) {
+            if (inRows) { PDX = null; try { sessionStorage.removeItem(PD_KEY); } catch (_) {} }
+            ignore("IGNORED (" + src + "): the list of the dropdown opened on the previous page", actual); return;
+          }
+          PDX = null; try { sessionStorage.removeItem(PD_KEY); } catch (_) {}
+        }
+      }
+      if (!wheel && PD) {
+        const tapEl = path[0] || actual;
+        const inf = pdFind(tapEl) || pdFind(actual);
+        if (inf) {
+          try {
+            const o = PD;
+            FIDMAP.set(o.key, o.fid);
+            const rowEl = inf.rows.find(function (r) { return r.contains(tapEl) || r === tapEl; }) || null;
+            const base = { kind: "Update", fid: o.fid, cssSelector: o.css, xpath: o.xpath, frameHost: o.frameHost, frameDepth: o.frameDepth };
+            if (rowEl) {
+              const txt = (rowEl.innerText || rowEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+              const small = inf.rows.length >= 2 && inf.rows.length <= 9 && !inf.scroll && !inf.search && !inf.rows.every(dateRow);
+              if (small && txt && ["dob", "dobYear", "dobMonth", "dobDay"].indexOf(o.type) === -1) {
+                const upd = Object.assign({ op: "choice", makeChoice: true, displayLabel: o.displayLabel, label: o.displayLabel, ariaLabel: o.ariaLabel, placeholder: o.placeholder, chosen: txt, seq: ++S.seq }, base);
+                S.pending.set(upd.seq, { el: o.el, label: "choice " + txt }); sendToBridge(upd, o.el);
+              } else if (["countryCode", "country", "currency", "state", "city"].indexOf(o.type) === -1) {
+                // a long / searchable list: the opener is a field. A control that shows "+NN" and sits by a phone box is the country code
+                const ot = o.openerText || "";
+                if ((/\+\s?\d{1,4}\)?\s*$/.test(ot) || /^(?:\S{0,4}\s)?\+\s?\d{1,4}\b/.test(ot)) && (nearPhoneInput(o.ctlEl || o.el) || nearPhoneInput(o.el))) {
+                  const upd = Object.assign({ op: "retype", fieldType: "countryCode", seq: ++S.seq }, base);
+                  S.pending.set(upd.seq, { el: o.el, label: "retype countryCode" }); sendToBridge(upd, o.el);
+                }
+              }
+              pdStop();
+            }
+            ignore("IGNORED (" + src + "): " + (rowEl ? "a value of the dropdown list" : "inside the dropdown list"), actual); return;
+          } catch (_) {}
+        }
+      }
       // v37: a tap inside the list the LAST picker opened. A short list (<= 12 rows, no scroll) makes that picker a CHOICE that remembers
       // the option; a long list keeps it a field (and a plain button that opens a country / dial-code list becomes one). The tap is not a step.
       if (!wheel && lastOpener && actual !== lastOpener.el && now - lastOpener.at < 30000 && tag !== "select" && lastOpener.host.isConnected &&
@@ -1479,7 +1636,7 @@
         } catch (_) {}
       }
       // v37: the same picker tapped again to change its choice: still the one step (its change / list watcher updates the choice)
-      if (!wheel && lastOpenerMem && actual === lastOpenerMem.el && now - lastOpenerMem.at < 25000 && lastOpenerMem.done) {
+      if (!wheel && lastOpenerMem && actual === lastOpenerMem.el && now - lastOpenerMem.at < 25000 && lastOpenerMem.done && !FIDMAP.has(dropdownKey(actual))) {
         lastOpenerMem.at = now; lastOpener = lastOpenerMem;
         ignore("IGNORED (" + src + "): same picker tapped again", actual); return;
       }
@@ -1498,7 +1655,7 @@
       const isDatePart = ["dob", "dobYear", "dobMonth", "dobDay"].indexOf(inferredType) !== -1;
       if (["country", "countryCode", "currency", "state"].indexOf(inferredType) !== -1 && !isTextField(actual)) {
         // the same picker tapped again (to close it, or to re-open it) is still ONE step
-        if (lastPickerEl === actual && now - lastPickerAt < 5000) { ignore("IGNORED (" + src + "): same picker tapped again", actual); return; }
+        if (lastPickerEl === actual && now - lastPickerAt < 5000 && !FIDMAP.has(dropdownKey(actual))) { ignore("IGNORED (" + src + "): same picker tapped again", actual); return; }
         // a row of the list this picker just opened (same kind of field again, inside the list or right under the picker): the choice, not a new field
         if (lastPickerEl && lastPickerEl !== actual && lastPickerType === inferredType && now - lastPickerAt < 20000 && tag !== "input" && tag !== "select" && role !== "combobox" && !actual.hasAttribute("aria-haspopup")) {
           if (inOpenList(lastPickerEl, actual)) {
@@ -1562,8 +1719,13 @@
           const o = sel.options[sel.selectedIndex]; return o ? (o.text || o.label || o.value || "").replace(/\s+/g, " ").trim().slice(0, 90) : "";
         } catch (_) { return ""; }
       };
+      const ddKey = wheel ? actual : dropdownKey(actual);
+      const ddKnown = !wheel && !isDatePart && (tag === "select" || /^(countryCode|country|state|city|currency)$/.test(String(inferredType || ""))) &&
+        (!isTextField(actual) || !!selectHostOf(actual) || actual.readOnly || inferredType === "countryCode");
+      const fidNow = FIDMAP.get(ddKey) || (FID_BASE + "-" + (++fidCounter));
+      if (ddKnown && !FIDMAP.has(ddKey)) FIDMAP.set(ddKey, fidNow);
       const payload = {
-        fid: FID_BASE + "-" + (++fidCounter),
+        fid: fidNow,
         kind: kind, tag: tag, domType: type,
         name: actual.getAttribute("name") || "",
         domId: actual.id || "",
@@ -1601,6 +1763,25 @@
       S.pending.set(payload.seq, { el: actual, label: payload.displayLabel || tag });
       if (S.pending.size > 30) S.pending.delete(S.pending.keys().next().value);
       sendToBridge(payload, actual);
+      try {
+        // v38: start watching for the popup this control opens
+        const sig0 = (actual.getAttribute("aria-label") || "") + " " + (typeof actual.className === "string" ? actual.className : "") + " " + (actual.id || "");
+        const realLink0 = !!(actual.closest && actual.closest("a[href]") && !/^(#|javascript:)/i.test(actual.closest("a[href]").getAttribute("href") || "#"));
+        const hostEl0 = selectHostOf(actual);
+        const okText = !isTextField(actual) || !!hostEl0 || actual.readOnly || actual.getAttribute("inputmode") === "none" || inferredType === "countryCode";
+        if (!wheel && !isDatePart && tag !== "select" && !realLink0 && okText && !(NAV_RX.test(sig0) && !/combobox|listbox/i.test(String(actual.getAttribute("role") || "") + String(actual.getAttribute("aria-haspopup") || ""))) &&
+            !/^(checkbox|radio|submit|reset|image|file|range|color)$/.test(type)) {
+          let ctl = "", ctlEl = actual;
+          for (let q = actual, d = 0; q && d < 4 && q !== document.body; d++, q = q.parentElement) {
+            const tx = (q.innerText || q.textContent || q.value || "").replace(/\s+/g, " ").trim();
+            if (tx && tx.length <= 40) { ctl = tx; ctlEl = q; break; }
+            if (tx.length > 40) break;
+          }
+          pdStart(actual, hostEl0 || ddKey, payload.fid, inferredType, ctl, payload.cssSelector);
+          PD.ctlEl = ctlEl; PD.key = ddKey; PD.css = payload.cssSelector; PD.xpath = payload.xpath; PD.frameHost = payload.frameHost; PD.frameDepth = payload.frameDepth;
+          PD.displayLabel = payload.displayLabel; PD.ariaLabel = payload.ariaLabel; PD.placeholder = payload.placeholder;
+        }
+      } catch (_) {}
       try {
         const hostEl = selectHostOf(actual);
         if (!isDatePart && (!isTextField(actual) || hostEl) && tag !== "select" && pickerish(actual, inferredType)) {

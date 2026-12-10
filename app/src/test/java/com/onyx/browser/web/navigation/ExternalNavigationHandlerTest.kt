@@ -31,35 +31,6 @@ class ExternalNavigationHandlerTest {
     }
 
     @Test
-    fun `one navigation reported by shouldOverrideUrlLoading and onPageStarted counts once`() {
-        val handler = ExternalNavigationHandler()
-        val mockView = mockk<WebView>(relaxed = true)
-        val t = 700_000L
-        // two hops of the same path with different queries (a normal site redirect), each seen by both callbacks
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?a=1", t))
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?a=1", t + 20, fromPageStart = true))
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?b=2", t + 300))
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?b=2", t + 320, fromPageStart = true))
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?c=3", t + 600))
-        assertFalse(handler.checkAndBreakRedirectLoop(mockView, "https://m.example.com/?c=3", t + 620, fromPageStart = true))
-        verify(exactly = 0) { mockView.stopLoading() }
-    }
-
-    @Test
-    fun `a real loop is still broken when both callbacks report every hop`() {
-        val handler = ExternalNavigationHandler()
-        val mockView = mockk<WebView>(relaxed = true)
-        val t = 800_000L
-        var broke = false
-        for (i in 0 until 6) {
-            val u = "https://loop.example.com/x?i=$i"
-            if (handler.checkAndBreakRedirectLoop(mockView, u, t + i * 200L)) { broke = true; break }
-            if (handler.checkAndBreakRedirectLoop(mockView, u, t + i * 200L + 20, fromPageStart = true)) { broke = true; break }
-        }
-        assertTrue(broke)
-    }
-
-    @Test
     fun `checkAndBreakRedirectLoop resets count when navigations occur outside burst window`() {
         val handler = ExternalNavigationHandler()
         val mockView = mockk<WebView>(relaxed = true)

@@ -443,14 +443,31 @@
     );
   }
 
-  function isFydeosYear(el) {
-    if (!el) return false;
+  // Which part of a date of birth a control stands for: "dobyear" | "dobmonth" | "dobday" | null.
+  // The old test (/\b(year|birth)\b/ on the label) returned "dobyear" for ANY control whose label contained "birth",
+  // so "Date of birth" boxes and "Birth month" lists were recorded as a year. A part now needs
+  //   (a) the FydeOS widget marker, or
+  //   (b) a birth/dob word AND an explicit year / month / day word in the control's own label,
+  // and a plain text box is never a "part" unless its label names the part.
+  function dobPartOfControl(el) {
+    if (!el || !el.matches) return null;
 
-    return (
-      attr(el, "data-type") === "fydeos_select" ||
-      el.matches(".choose_value") ||
-      /\b(year|birth)\b/i.test(combinedLabel(el))
-    );
+    const c = combinedLabel(el);
+    const marker = attr(el, "data-type") === "fydeos_select" || el.matches(".choose_value");
+    const birthWord = /\b(birth|born|dob|bday|birthday)\b/i.test(c);
+
+    if (!marker && !birthWord) return null;
+
+    if (/\bmonth\b/i.test(c)) return "dobmonth";
+    if (/\bday\b/i.test(c)) return "dobday";
+    if (/\b(year|yyyy|yob)\b/i.test(c)) return "dobyear";
+
+    // a FydeOS select with no part word keeps its old meaning (year); anything else stays unclassified here
+    return marker ? "dobyear" : null;
+  }
+
+  function isFydeosYear(el) {
+    return dobPartOfControl(el) === "dobyear";
   }
 
   function isCountryCode(el) {
@@ -479,7 +496,8 @@
     // Specific widget identification must take priority over generic button logic.
     if (isHuaweiCountry(el)) return "country";
     if (isCountryCode(el)) return "countrycode";
-    if (isFydeosYear(el)) return "dobyear";
+    const dobPart = dobPartOfControl(el);
+    if (dobPart) return dobPart;
 
     const ac = attr(el, "autocomplete").toLowerCase().split(/\s+/)[0];
 
@@ -878,7 +896,20 @@
     return chosen || null;
   }
 
+  // __automation_active makes the page's focus() a no-op and pauses the mutation-driven re-scan while fields are filled.
+  // It used to be switched on and never off again: after the first fill every focus() call on the page was swallowed and no
+  // later scan ever ran (detection of the next element failed). It is now always released, even when a fill throws.
   async function fillFields(fieldsJson, optsJson) {
+    g.__automation_active = true;
+    try {
+      return await fillFieldsInner(fieldsJson, optsJson);
+    } finally {
+      g.__automation_active = false;
+      try { scheduleScan(); } catch (_) {}
+    }
+  }
+
+  async function fillFieldsInner(fieldsJson, optsJson) {
     g.__automation_active = true;
 
     const items = JSON.parse(fieldsJson || "[]");

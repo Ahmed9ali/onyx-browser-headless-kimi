@@ -164,9 +164,9 @@ class BrowserPreferences private constructor(private val context: Context) {
     private fun migrateDefaultSearchEngine() {
         if (!prefs.getBoolean(KEY_DEFAULT_ENGINE_MIGRATED, false)) {
             val current = prefs.getString(KEY_SEARCH_ENGINE, null)
-            if (current == null) {
+            if (current == null || current == "brave") {
                 prefs.edit()
-                    .putString(KEY_SEARCH_ENGINE, SearchEngine.BRAVE.id)
+                    .putString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.id)
                     .putBoolean(KEY_DEFAULT_ENGINE_MIGRATED, true)
                     .apply()
             } else {
@@ -192,7 +192,7 @@ class BrowserPreferences private constructor(private val context: Context) {
 
     var searchEngine: SearchEngine
         get() {
-            val id = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.BRAVE.id)
+            val id = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.id)
             return SearchEngine.fromId(id, getCustomSearchEngines())
         }
         set(value) {
@@ -2595,7 +2595,7 @@ class BrowserPreferences private constructor(private val context: Context) {
         if (removed) {
             saveCustomSearchEngines(current)
             if (prefs.getString(KEY_SEARCH_ENGINE, "") == id) {
-                searchEngine = SearchEngine.BRAVE
+                searchEngine = SearchEngine.GOOGLE
             }
         }
     }

@@ -540,22 +540,6 @@ object PrivacyUrlSanitizer {
                 clean.endsWith(".opus") || clean.endsWith(".flac") || clean.endsWith(".wav")
     }
 
-    /**
-     * True when [a] and [b] share scheme, host and port. A query-only rewrite (tracking-param strip,
-     * adblock $removeparam) must never change these; if it does, the rewrite result is untrustworthy.
-     */
-    fun hasSameOrigin(a: String, b: String): Boolean {
-        return try {
-            val ua = URI(a)
-            val ub = URI(b)
-            val ha = ua.host?.lowercase() ?: return false
-            val hb = ub.host?.lowercase() ?: return false
-            ua.scheme.equals(ub.scheme, ignoreCase = true) && ha == hb && ua.port == ub.port
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     fun isThirdPartyDomain(requestHost: String, pageHost: String): Boolean {
         if (requestHost.isBlank() || pageHost.isBlank()) return false
         val req = requestHost.lowercase()

@@ -11,6 +11,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -115,6 +117,16 @@ fun AutomationHomeScreen(
                     onClick = onMyScriptsClick
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            val sessionList by com.onyx.browser.automation.session.AutomationSessionManager.registry.sessions.collectAsState()
+            val running = sessionList.count { !it.isFinished }
+            QuickActionCard(
+                title = "Automation Dashboard",
+                subtitle = if (sessionList.isEmpty()) "Background sessions: none yet" else "$running running - ${sessionList.size} total",
+                iconRes = drawable.ic_automation_24,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onViewLogsClick
+            )
 
             Spacer(Modifier.height(24.dp))
 

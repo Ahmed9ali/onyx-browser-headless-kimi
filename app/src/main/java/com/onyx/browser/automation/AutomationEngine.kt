@@ -603,9 +603,7 @@ object AutomationEngine {
     }
 
     private fun loadExecutor(): String? = executorJs ?: try {
-        val base = appContext?.assets?.open("automation/automation_executor.js")?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val ext = appContext?.assets?.open("automation/automation_actions_ext.js")?.bufferedReader()?.use { it.readText() }.orEmpty()
-        (base + "\n" + ext).also { executorJs = it }
+        appContext?.assets?.open("automation/automation_executor.js")?.bufferedReader()?.use { it.readText() }?.also { executorJs = it }
     } catch (e: Exception) { null }
 
     /** Registers the executor as a document-start script, so it also exists inside iframes of every page load. */
@@ -634,7 +632,7 @@ object AutomationEngine {
 
     /** Makes sure window.__ddgExec exists in the top page (a new page load may have wiped it). */
     private suspend fun ensureExecutor(webView: WebView) {
-        val state = evaluateJsSuspend(webView, "return (window.__ddgExec && window.__onyxExt) ? 'ok' : 'missing';", 4_000L)
+        val state = evaluateJsSuspend(webView, "return window.__ddgExec ? 'ok' : 'missing';", 4_000L)
         if (state.trim('"') == "ok") return
         val js = loadExecutor() ?: run {
             Log.e(TAG, "automation_executor.js missing from assets/automation/")
@@ -647,7 +645,7 @@ object AutomationEngine {
     private suspend fun execStep(webView: WebView, kind: String, params: JSONObject, frameHost: String?): JSONObject {
         ensureExecutor(webView)
         val body = "return await window.__ddgExec.run(${JSONObject.quote(kind)}, $params, ${JSONObject.quote(frameHost ?: "")});"
-        return safeJsonObject(evaluateJsSuspend(webView, body, 90_000L))
+        return safeJsonObject(evaluateJsSuspend(webView, body, 40_000L))
     }
 
     /**
@@ -1562,10 +1560,13 @@ object AutomationEngine {
             currentWebView?.get()?.evaluateJavascript("try{ window.__automationRecorderResume(); }catch(_){}", null)
             return
         }
-        val webView = visibleWebView() ?: run {
+        // the tab the person is looking at: another tab's WebView must never name (or host) the script
+        val tabWebView = activeTabId?.let { webViewByTab[it]?.get() }
+        val webView = (if (tabWebView != null && isReallyVisible(tabWebView)) tabWebView else null) ?: visibleWebView() ?: run {
             Log.e(TAG, "startRecording: Failed, currentWebView is null")
             return
         }
+        currentWebView = WeakReference(webView)
         webView.evaluateJavascript("try { window.__automationRecorderStop(); } catch(_) {}", null)
         webView.evaluateJavascript("try { window.__automation_active = false; } catch(_) {}", null)
         val url = webView.url.orEmpty()
@@ -1800,6 +1801,13 @@ object AutomationEngine {
             }
             val storedCss = if (frameHost.isNotBlank()) "$FRAME_PREFIX$frameHost$FRAME_SUFFIX$cssSelector" else cssSelector
 
+            // the same dropdown opened again (the recorder gives a control one id for the whole recording): still ONE step
+            val fidIn = sanitizeString(obj.optString("fid", ""), 60)
+            if (fidIn.isNotBlank() && hudRecordedSteps.any { it.fid == fidIn }) {
+                Log.d(TAG, "DROPPED tap: same dropdown opened again (fid=$fidIn)")
+                ackRecorder(seq, false, "same dropdown")
+                return
+            }
             val last = hudRecordedSteps.lastOrNull()
             val now = System.currentTimeMillis()
             if (last != null && last.kind == stepKind && last.cssSelector == storedCss &&

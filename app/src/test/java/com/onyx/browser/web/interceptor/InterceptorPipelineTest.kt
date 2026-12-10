@@ -196,14 +196,6 @@ class InterceptorPipelineTest {
     }
 
     @Test
-    fun `PrivacyUrlSanitizer hasSameOrigin rejects rewrites that change the host`() {
-        assertTrue(PrivacyUrlSanitizer.hasSameOrigin("https://accounts.example.com/a?x=1", "https://accounts.example.com/a"))
-        assertFalse(PrivacyUrlSanitizer.hasSameOrigin("https://accounts.example.com/a?x=1", "https://accounts./a"))
-        assertFalse(PrivacyUrlSanitizer.hasSameOrigin("https://www.example.com/a", "https://example.com/a"))
-        assertFalse(PrivacyUrlSanitizer.hasSameOrigin("https://example.com/a", "http://example.com/a"))
-    }
-
-    @Test
     fun `PrivacyUrlSanitizer resolves Google AMP cache and query AMP URLs`() {
         val googleAmp = "https://www.google.com/amp/s/example.com/news/story.html"
         assertEquals("https://example.com/news/story.html", PrivacyUrlSanitizer.resolveAmpUrl(googleAmp))

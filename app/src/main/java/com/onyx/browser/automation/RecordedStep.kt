@@ -3,20 +3,7 @@ package com.onyx.browser.automation
 import org.json.JSONObject
 import java.util.UUID
 
-enum class StepKind {
-    // Original recorded kinds (keep order stable for stored scripts)
-    Field, Wait, CaptchaWait, ClickNext, DeleteCookies, Loop, LoopStart, LoopEnd,
-
-    // New generic / Scrapling-style actions (executed via __onyxExt in the page)
-    ExtractText,      // params: cssSelector/xpath, attribute?, includeHtml?, fields?
-    ExtractAll,       // same but returns all matches as items[]
-    ExtractAttribute, // params: cssSelector/xpath + attribute
-    EvalJs,           // js source goes in customValue
-    WaitForSelector,  // timeoutMs falls back to waitMs
-    WaitForText,      // text goes in customValue
-    ScrollTo,         // scroll first match into view
-    ScrollBottom      // params: customValue = times, waitMs = pause between scrolls
-}
+enum class StepKind { Field, Wait, CaptchaWait, ClickNext, DeleteCookies, Loop, LoopStart, LoopEnd }
 
 data class RecordedStep(
     val id: String = UUID.randomUUID().toString(),
@@ -48,8 +35,6 @@ data class RecordedStep(
     val buttonLabel: String = "",
     val verified: Boolean = true,
     val addedAt: Long = System.currentTimeMillis(),
-    /** Recording only: unique id the recorder gave the tapped control; picks update exactly this step. */
-    val fid: String = "",
 ) {
     val isField get() = kind == StepKind.Field
     val isWait get() = kind == StepKind.Wait
@@ -57,12 +42,6 @@ data class RecordedStep(
     val isClickNext get() = kind == StepKind.ClickNext
     val isDeleteCookies get() = kind == StepKind.DeleteCookies
     val isLoop get() = kind == StepKind.Loop || kind == StepKind.LoopStart || kind == StepKind.LoopEnd
-    val isExtract get() = kind == StepKind.ExtractText || kind == StepKind.ExtractAll || kind == StepKind.ExtractAttribute
-    val isEval get() = kind == StepKind.EvalJs
-    val isWaitFor get() = kind == StepKind.WaitForSelector || kind == StepKind.WaitForText
-    val isScroll get() = kind == StepKind.ScrollTo || kind == StepKind.ScrollBottom
-    /** Kinds that run page JS through the executor + __onyxExt bridge. */
-    val isJsAction get() = isField || isClickNext || isExtract || isEval || isWaitFor || isScroll
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -87,41 +66,35 @@ data class RecordedStep(
         put("waitMs", waitMs)
         put("buttonLabel", buttonLabel)
         put("verified", verified)
-        put("fid", fid)
         put("addedAt", addedAt)
     }
 
     companion object {
-        fun fromJson(json: JSONObject): RecordedStep {
-            val kindName = json.optString("kind", "Field")
-            val kind = try { StepKind.valueOf(kindName) } catch (_: Exception) { StepKind.Field }
-            return RecordedStep(
-                id = json.optString("id", UUID.randomUUID().toString()),
-                sequenceIndex = json.optInt("sequenceIndex", 0),
-                kind = kind,
-                fieldType = json.optString("fieldType"),
-                displayLabel = json.optString("displayLabel"),
-                tag = json.optString("tag"),
-                domType = json.optString("domType"),
-                name = json.optString("name"),
-                domId = json.optString("domId"),
-                placeholder = json.optString("placeholder"),
-                ariaLabel = json.optString("ariaLabel"),
-                cssSelector = json.optString("cssSelector"),
-                xpath = json.optString("xpath"),
-                index = json.optInt("index", -1),
-                customValue = json.optString("customValue", ""),
-                dataKey = json.optString("dataKey", ""),
-                loopFromId = json.optString("loopFromId"),
-                loopToId = json.optString("loopToId"),
-                loopTimes = json.optInt("loopTimes", 1),
-                waitMs = json.optLong("waitMs", 0L),
-                buttonLabel = json.optString("buttonLabel"),
-                verified = json.optBoolean("verified", true),
-                addedAt = json.optLong("addedAt", System.currentTimeMillis()),
-                fid = json.optString("fid", ""),
-            )
-        }
+        fun fromJson(json: JSONObject): RecordedStep = RecordedStep(
+            id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
+            sequenceIndex = json.optInt("sequenceIndex", 0),
+            kind = runCatching { StepKind.valueOf(json.optString("kind", "Field")) }.getOrDefault(StepKind.Field),
+            fieldType = json.optString("fieldType"),
+            displayLabel = json.optString("displayLabel"),
+            tag = json.optString("tag"),
+            domType = json.optString("domType"),
+            name = json.optString("name"),
+            domId = json.optString("domId"),
+            placeholder = json.optString("placeholder"),
+            ariaLabel = json.optString("ariaLabel"),
+            cssSelector = json.optString("cssSelector"),
+            xpath = json.optString("xpath"),
+            index = json.optInt("index", -1),
+            customValue = json.optString("customValue", ""),
+            dataKey = json.optString("dataKey", ""),
+            loopFromId = json.optString("loopFromId", ""),
+            loopToId = json.optString("loopToId", ""),
+            loopTimes = json.optInt("loopTimes", 1),
+            waitMs = json.optLong("waitMs", 0L),
+            buttonLabel = json.optString("buttonLabel"),
+            verified = json.optBoolean("verified", true),
+            addedAt = json.optLong("addedAt", System.currentTimeMillis()),
+        )
     }
 }
 

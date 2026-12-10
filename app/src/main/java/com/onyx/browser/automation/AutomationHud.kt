@@ -155,7 +155,7 @@ private fun HudRecordingPanel() {
 }
 
 private val RECORDING_ROW_HEIGHT = 30.dp
-private const val RECORDING_VISIBLE_ROWS = 3
+private const val RECORDING_VISIBLE_ROWS = 4
 
 @Composable
 private fun RecordingCapturePanel(steps: List<RecordedStep>, isPaused: Boolean) {

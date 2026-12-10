@@ -29,10 +29,6 @@ class ExternalNavigationHandler(
 
     // ── Redirect Loop Breaker ─────────────────────────────────────────────────────
     private val recentNavigations = ArrayDeque<Pair<String, Long>>()
-    // One navigation is reported twice by WebView: shouldOverrideUrlLoading first, onPageStarted right after. Only the first report
-    // counts; the second one claims it here. (Counting both made a redirect chain of just two hops look like a loop and the page was
-    // stopped half-way: bar moving, page blank, fine after a manual reload.)
-    private val unclaimedNavigations = ArrayDeque<Pair<String, Long>>()
 
     // Bounded LRU cache of URLs where user explicitly chose "Stay in Onyx", avoiding unbounded memory growth
     private val bypassAppInterceptUrls = object {
@@ -71,22 +67,8 @@ class ExternalNavigationHandler(
     fun checkAndBreakRedirectLoop(
         view: WebView?,
         url: String,
-        nowMs: Long = System.currentTimeMillis(),
-        fromPageStart: Boolean = false
+        nowMs: Long = System.currentTimeMillis()
     ): Boolean {
-        while (unclaimedNavigations.isNotEmpty() && (nowMs - unclaimedNavigations.first().second) > CLAIM_WINDOW_MS) {
-            unclaimedNavigations.removeFirst()
-        }
-        if (fromPageStart) {
-            val idx = unclaimedNavigations.indexOfFirst { it.first == url }
-            if (idx >= 0) {
-                unclaimedNavigations.removeAt(idx)   // the same navigation, already counted by shouldOverrideUrlLoading
-                return false
-            }
-        } else {
-            unclaimedNavigations.addLast(url to nowMs)
-            if (unclaimedNavigations.size > 16) unclaimedNavigations.removeFirst()
-        }
         while (recentNavigations.isNotEmpty() && (nowMs - recentNavigations.first().second) > BURST_WINDOW_MS) {
             recentNavigations.removeFirst()
         }
@@ -119,15 +101,6 @@ class ExternalNavigationHandler(
         }
 
         return false
-    }
-
-    /** A navigation that the browser itself cancelled and replaced (tracking-URL clean-up, AMP, http->https) is not a hop of a loop. */
-    fun uncountNavigation(url: String) {
-        val normalized = url.substringBefore('?')
-        val i = recentNavigations.indexOfLast { it.first == normalized }
-        if (i >= 0) recentNavigations.removeAt(i)
-        val j = unclaimedNavigations.indexOfLast { it.first == url }
-        if (j >= 0) unclaimedNavigations.removeAt(j)
     }
 
     fun isExternalAppInstalledForIntent(context: Context, intent: Intent): Boolean {
@@ -406,7 +379,6 @@ class ExternalNavigationHandler(
     companion object {
         private const val TAG = "ExternalNavHandler"
         const val BURST_WINDOW_MS = 4000L
-        const val CLAIM_WINDOW_MS = 5000L
         const val EXACT_LOOP_THRESHOLD = 4
         const val PING_PONG_MIN_TOTAL = 6
         const val PING_PONG_PER_URL_THRESHOLD = 3

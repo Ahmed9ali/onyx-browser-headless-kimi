@@ -1673,9 +1673,7 @@ object WebErrorHandler {
         val def = CHROMIUM_NET_ERRORS[errCode] ?: CHROMIUM_NET_ERRORS["ERR_FAILED"]!!
 
         val title = def.title
-        // Show the exact failing host (including "www.") so the message matches the URL that really failed.
-        val exactHost = try { Uri.parse(failingUrl).host } catch (_: Exception) { null }
-        val displayTarget = if (failingUrl.length > 60) failingUrl.take(57) + "…" else (if (!exactHost.isNullOrBlank()) exactHost else if (domain.isNotBlank()) domain else failingUrl)
+        val displayTarget = if (failingUrl.length > 60) failingUrl.take(57) + "…" else (if (domain.isNotBlank()) domain else failingUrl)
         val descText = if (def.descriptionTemplate.contains("%s")) {
             try {
                 String.format(def.descriptionTemplate, displayTarget)

@@ -485,6 +485,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps the process alive while background (headless) automation sessions run -->
+        <service
+            android:name=".automation.session.AutomationBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Clear Data On Exit Lifecycle Service (Listens for onTaskRemoved) -->
         <service
             android:name=".privacy.ClearOnExitService"

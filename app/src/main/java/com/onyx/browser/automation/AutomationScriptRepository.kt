@@ -16,6 +16,10 @@ data class AutomationScript(
     val groupNames: List<String> = emptyList(), // Supports multiple recurring groups
     val defaultGroupName: String = "",
     val humanize: Boolean = false,
+    /** Per-script execution setting. Recording is always visible; scripts saved before this field existed load as false (visible). */
+    val headless: Boolean = false,
+    /** Optional: e-mail boxes get a disposable Mail.tm test inbox and "otp" boxes get the code from its message. */
+    val tempEmail: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val steps: List<RecordedStep>,
@@ -28,6 +32,8 @@ data class AutomationScript(
         put("groupNames", JSONArray(groupNames))
         put("defaultGroupName", defaultGroupName)
         put("humanize", humanize)
+        put("headless", headless)
+        put("tempEmail", tempEmail)
         put("createdAt", createdAt)
         put("updatedAt", updatedAt)
         put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
@@ -56,6 +62,8 @@ data class AutomationScript(
                 groupNames = groupNames,
                 defaultGroupName = json.optString("defaultGroupName"),
                 humanize = json.optBoolean("humanize", false),
+                headless = json.optBoolean("headless", false),
+                tempEmail = json.optBoolean("tempEmail", false),
                 createdAt = json.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
                 steps = steps,

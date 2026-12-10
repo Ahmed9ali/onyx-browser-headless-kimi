@@ -100,6 +100,7 @@ internal fun InAppInputDialog(
     cancelLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val fieldColors = TextFieldDefaults.colors(
         focusedTextColor = AutomationTheme.colors.text.primary,
@@ -145,6 +146,10 @@ internal fun InAppInputDialog(
                 shape = RoundedCornerShape(12.dp),
                 colors = fieldColors,
             )
+            if (extra != null) {
+                Spacer(Modifier.height(12.dp))
+                extra()
+            }
             Spacer(Modifier.height(20.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
