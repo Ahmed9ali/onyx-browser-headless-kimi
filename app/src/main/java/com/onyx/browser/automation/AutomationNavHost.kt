@@ -1,0 +1,509 @@
+package com.onyx.browser.automation
+
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.onyx.browser.MainActivity
+import com.onyx.browser.R
+import com.onyx.browser.R.drawable
+
+val VarelaRound: FontFamily = FontFamily.Default
+
+sealed interface AutomationScreen {
+    object Home : AutomationScreen
+    object MyData : AutomationScreen
+    
+    data class AddData(val type: DataGroupType) : AutomationScreen
+    data class PasteData(val type: DataGroupType) : AutomationScreen
+    data class GenerateData(val type: DataGroupType) : AutomationScreen
+    
+    data class GroupDetail(val groupName: String) : AutomationScreen
+    
+    object MyScripts : AutomationScreen
+    data class ScriptDetail(val scriptId: String) : AutomationScreen
+    
+    object CreateAutomation : AutomationScreen
+    data class Running(val config: AutomationConfig) : AutomationScreen
+    data class Completed(val groupName: String, val mode: String, val count: Int) : AutomationScreen
+}
+
+@Composable
+fun AutomationNavHost(
+    initialScreen: AutomationScreen = AutomationScreen.Home,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = AutomationTheme.colors.backgrounds.background,
+    ) {
+        var current by remember { mutableStateOf<AutomationScreen>(initialScreen) }
+
+        BackHandler {
+            when (current) {
+                AutomationScreen.Home -> onBack()
+                AutomationScreen.MyData -> current = AutomationScreen.Home
+                is AutomationScreen.GroupDetail -> current = AutomationScreen.MyData
+                
+                is AutomationScreen.AddData -> current = AutomationScreen.MyData
+                is AutomationScreen.PasteData -> current = AutomationScreen.AddData((current as AutomationScreen.PasteData).type)
+                is AutomationScreen.GenerateData -> current = AutomationScreen.AddData((current as AutomationScreen.GenerateData).type)
+                
+                AutomationScreen.MyScripts -> current = AutomationScreen.Home
+                is AutomationScreen.ScriptDetail -> current = AutomationScreen.MyScripts
+                
+                AutomationScreen.CreateAutomation -> current = AutomationScreen.Home
+                is AutomationScreen.Running -> {
+                    AutomationEngine.stopAutomation()
+                    current = AutomationScreen.Home
+                }
+                is AutomationScreen.Completed -> current = AutomationScreen.Home
+            }
+        }
+
+        val screen = current
+
+        when (screen) {
+            AutomationScreen.Home -> AutomationHomeScreen(
+                onBack = onBack,
+                onMyDataClick = { current = AutomationScreen.MyData },
+                onAddDataClick = { current = AutomationScreen.AddData(DataGroupType.RECURRING) },
+                onMyScriptsClick = { current = AutomationScreen.MyScripts },
+                onGroupClick = { name -> current = AutomationScreen.GroupDetail(name) },
+                onViewLogsClick = { current = AutomationScreen.MyData },
+            )
+
+            AutomationScreen.MyData -> MyDataScreen(
+                onBack = { current = AutomationScreen.Home },
+                onAddClick = { type -> current = AutomationScreen.AddData(type) },
+                onGroupClick = { name -> current = AutomationScreen.GroupDetail(name) },
+            )
+
+            is AutomationScreen.AddData -> AddDataChoiceScreen(
+                type = screen.type,
+                onBack = { current = AutomationScreen.MyData },
+                onPasteClick = { current = AutomationScreen.PasteData(screen.type) },
+                onFileLoaded = { filename, text ->
+                    val parsed = SmartParser.parse(text)
+                    val lines = parsed.all.joinToString("\n") { (k, v) -> "$k: $v" }
+                    VaultRepository.addGroup(filename, lines.ifBlank { text }, screen.type)
+                    current = AutomationScreen.MyData
+                },
+                onGenerateClick = { current = AutomationScreen.GenerateData(screen.type) },
+            )
+
+            is AutomationScreen.PasteData -> PasteDataScreen(
+                type = screen.type,
+                onBack = { current = AutomationScreen.AddData(screen.type) },
+                onSaved = { current = AutomationScreen.MyData },
+            )
+
+            is AutomationScreen.GenerateData -> GenerateDataScreen(
+                type = screen.type,
+                onBack = { current = AutomationScreen.AddData(screen.type) },
+                onSaved = { current = AutomationScreen.MyData },
+            )
+
+            is AutomationScreen.GroupDetail -> GroupDetailScreen(
+                groupName = screen.groupName,
+                onBack = { current = AutomationScreen.MyData },
+            )
+
+            AutomationScreen.MyScripts -> MyScriptsScreen(
+                onBack = { current = AutomationScreen.Home },
+                onScriptClick = { current = AutomationScreen.ScriptDetail(it) }
+            )
+            
+            is AutomationScreen.ScriptDetail -> ScriptDetailScreen(
+                scriptId = screen.scriptId,
+                onBack = { current = AutomationScreen.MyScripts }
+            )
+
+            AutomationScreen.CreateAutomation -> CreateAutomationScreen(
+                onBack = { current = AutomationScreen.Home },
+                onAddDataClick = { current = AutomationScreen.AddData(DataGroupType.RECURRING) },
+                onStartConfig = { config ->
+                    val formattedUrl = if (config.targetUrl.startsWith("http://") || config.targetUrl.startsWith("https://")) {
+                        config.targetUrl
+                    } else {
+                        "https://${config.targetUrl}"
+                    }
+
+                    AutomationEngine.queueAutomationInBrowserTab(config.copy(targetUrl = formattedUrl))
+
+                    val browserIntent = Intent(context, MainActivity::class.java).apply {
+                        data = android.net.Uri.parse(formattedUrl)
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    context.startActivity(browserIntent)
+                    (context as? Activity)?.finish()
+                },
+            )
+
+            is AutomationScreen.Running -> AutomationRunningScreen(
+                config = screen.config,
+                onFinished = { count ->
+                    // FIXED: using groupNames (plural)
+                    current = AutomationScreen.Completed(screen.config.groupNames.joinToString(", "), screen.config.mode, count)
+                },
+                onAddNewDataRequested = {
+                    current = AutomationScreen.PasteData(DataGroupType.RECURRING)
+                },
+                onCancel = {
+                    AutomationEngine.stopAutomation()
+                    current = AutomationScreen.Home
+                },
+            )
+
+            is AutomationScreen.Completed -> AutomationCompletedScreen(
+                groupName = screen.groupName,
+                mode = screen.mode,
+                totalFilled = screen.count,
+                onViewLogs = { current = AutomationScreen.GroupDetail(screen.groupName) },
+                onRunAgain = { current = AutomationScreen.CreateAutomation },
+                onBack = { current = AutomationScreen.Home },
+            )
+        }
+    }
+}
+
+@Composable
+fun AutomationTopBar(
+    title: String,
+    subtitle: String? = null,
+    onBack: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(AutomationTheme.colors.backgrounds.surface)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(drawable.ic_arrow_left_24),
+                    contentDescription = stringResource(R.string.automation_back),
+                    tint = AutomationTheme.colors.icons.primary,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = AutomationTheme.colors.text.primary,
+                    fontFamily = VarelaRound,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = AutomationTheme.colors.text.secondary,
+                        fontFamily = VarelaRound,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
+    }
+}
+
+@Composable
+fun DdgCard(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val borderColor = if (selected) {
+        AutomationTheme.colors.brand.accentBlue
+    } else {
+        AutomationTheme.colors.text.secondary.copy(alpha = 0.14f)
+    }
+    val borderWidth = if (selected) 1.5.dp else 1.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AutomationTheme.colors.backgrounds.surface, shape)
+            .border(borderWidth, borderColor, shape)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun DdgPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    iconRes: Int? = null,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AutomationTheme.colors.brand.accentBlue,
+            contentColor = Color.White,
+            disabledContainerColor = AutomationTheme.colors.text.disabled.copy(alpha = 0.35f),
+            disabledContentColor = Color.White.copy(alpha = 0.7f),
+        ),
+    ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            color = Color.White,
+            fontFamily = VarelaRound,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+fun DdgSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    iconRes: Int? = null,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, AutomationTheme.colors.brand.accentBlue),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = AutomationTheme.colors.backgrounds.surface,
+            contentColor = AutomationTheme.colors.brand.accentBlue,
+        ),
+    ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = AutomationTheme.colors.brand.accentBlue,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            color = AutomationTheme.colors.brand.accentBlue,
+            fontFamily = VarelaRound,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+fun DdgTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = TextStyle(
+            color = AutomationTheme.colors.text.primary,
+            fontFamily = VarelaRound,
+            fontSize = 15.sp,
+        ),
+        label = if (label != null) {
+            {
+                Text(
+                    text = label,
+                    color = AutomationTheme.colors.text.secondary,
+                    fontFamily = VarelaRound,
+                    fontSize = 12.sp,
+                )
+            }
+        } else {
+            null
+        },
+        placeholder = if (placeholder != null) {
+            {
+                Text(
+                    text = placeholder,
+                    color = AutomationTheme.colors.text.secondary.copy(alpha = 0.7f),
+                    fontFamily = VarelaRound,
+                    fontSize = 14.sp,
+                )
+            }
+        } else {
+            null
+        },
+        singleLine = singleLine,
+        keyboardOptions = keyboardOptions,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = TextFieldDefaults.colors(
+            focusedTextColor = AutomationTheme.colors.text.primary,
+            unfocusedTextColor = AutomationTheme.colors.text.primary,
+            focusedLabelColor = AutomationTheme.colors.brand.accentBlue,
+            unfocusedLabelColor = AutomationTheme.colors.text.secondary,
+            cursorColor = AutomationTheme.colors.brand.accentBlue,
+            focusedContainerColor = AutomationTheme.colors.backgrounds.surface,
+            unfocusedContainerColor = AutomationTheme.colors.backgrounds.surface,
+            focusedIndicatorColor = AutomationTheme.colors.brand.accentBlue,
+            unfocusedIndicatorColor = AutomationTheme.colors.text.secondary.copy(alpha = 0.35f),
+        ),
+    )
+}
+
+@Composable
+fun DdgSectionHeader(
+    title: String,
+    subtitle: String? = null,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = AutomationTheme.colors.text.primary,
+            fontFamily = VarelaRound,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = AutomationTheme.colors.text.secondary,
+                fontFamily = VarelaRound,
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+@Composable
+fun DdgSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    DdgCard(onClick = { onCheckedChange(!checked) }) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = AutomationTheme.colors.text.primary,
+                    fontFamily = VarelaRound,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = AutomationTheme.colors.text.secondary,
+                    fontFamily = VarelaRound,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = AutomationTheme.colors.brand.accentBlue,
+                    uncheckedThumbColor = AutomationTheme.colors.text.secondary,
+                    uncheckedTrackColor = AutomationTheme.colors.backgrounds.background,
+                    uncheckedBorderColor = AutomationTheme.colors.text.secondary.copy(alpha = 0.5f),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun DdgStatusBadge(
+    text: String,
+    isPositive: Boolean,
+) {
+    val bgColor = if (isPositive) {
+        AutomationTheme.colors.brand.accentBlue.copy(alpha = 0.14f)
+    } else {
+        AutomationTheme.colors.text.secondary.copy(alpha = 0.16f)
+    }
+    val textColor = if (isPositive) {
+        AutomationTheme.colors.brand.accentBlue
+    } else {
+        AutomationTheme.colors.text.secondary
+    }
+    Box(
+        modifier = Modifier
+            .background(bgColor, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontFamily = VarelaRound,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:clipToOutline="true"
+    android:minWidth="216dp"
+    app:cardBackgroundColor="@color/dialog_search_engine_bg"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="12dp"
+    app:strokeColor="@color/popup_menu_stroke"
+    app:strokeWidth="1dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minWidth="216dp"
+        android:orientation="vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+        <!-- 1. Add / Remove Bookmark -->
+        <LinearLayout
+            android:id="@+id/itemAddRemoveBookmark"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingEnd="22dp">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/ivAddRemoveBookmark"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="16dp"
+                app:srcCompat="@drawable/ic_bookmark_add"
+                app:tint="@color/tab_text_primary" />
+
+            <TextView
+                android:id="@+id/tvAddRemoveBookmark"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="@string/bookmark_menu_add"
+                android:textColor="@color/tab_text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- 2. View Bookmarks -->
+        <LinearLayout
+            android:id="@+id/itemViewBookmarks"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingEnd="22dp">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/ivViewBookmarks"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="16dp"
+                app:srcCompat="@drawable/ic_bookmarks_book"
+                app:tint="@color/tab_text_primary" />
+
+            <TextView
+                android:id="@+id/tvViewBookmarks"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="@string/bookmark_menu_view"
+                android:textColor="@color/tab_text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

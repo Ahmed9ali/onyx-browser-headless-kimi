@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="color-scheme" content="light dark">
+  <title>Error</title>
+  <style>
+    :root {
+      --background-color: #FFFFFF;
+      --heading-color: #202124;
+      --text-color: #5F6368;
+      --error-code-color: #5F6368;
+      --link-color: #FF5C38;
+      --primary-btn-bg: #FF5C38;
+      --primary-btn-text: #FFFFFF;
+      --primary-btn-active: #E04825;
+      --secondary-btn-bg: transparent;
+      --secondary-btn-text: #FF5C38;
+      --secondary-btn-border: #DADCE0;
+      --secondary-btn-active: #F1F3F4;
+      --card-bg: #F8F9FA;
+      --card-border: #DADCE0;
+      --danger-color: #D93025;
+      --icon-color: #5F6368;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background-color: #202124;
+        --heading-color: #E8EAED;
+        --text-color: #9AA0A6;
+        --error-code-color: #9AA0A6;
+        --link-color: #FF5C38;
+        --primary-btn-bg: #FF5C38;
+        --primary-btn-text: #FFFFFF;
+        --primary-btn-active: #E04825;
+        --secondary-btn-bg: transparent;
+        --secondary-btn-text: #FF5C38;
+        --secondary-btn-border: #5F6368;
+        --secondary-btn-active: #303134;
+        --card-bg: #303134;
+        --card-border: #3C4043;
+        --danger-color: #F28B82;
+        --icon-color: #9AA0A6;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      background-color: var(--background-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Google Sans", Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      word-wrap: break-word;
+    }
+
+    .interstitial-wrapper {
+      box-sizing: border-box;
+      margin: 8vh auto 0;
+      max-width: 580px;
+      padding: 0 24px 60px;
+      text-align: left;
+    }
+
+    /* Icon Area */
+    .icon-container {
+      margin-bottom: 24px;
+    }
+
+    .icon-svg {
+      width: 48px;
+      height: 48px;
+      color: var(--icon-color);
+      display: block;
+    }
+
+    .icon-danger {
+      color: var(--danger-color);
+    }
+
+    /* Headings & Text */
+    h1 {
+      color: var(--heading-color);
+      font-size: 24px;
+      font-weight: 500;
+      line-height: 1.3;
+      margin: 0 0 16px;
+    }
+
+    #main-message p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--text-color);
+      margin: 0 0 16px;
+    }
+
+    #main-message strong,
+    strong {
+      font-weight: 600;
+      color: var(--heading-color);
+    }
+
+    /* Suggestions Checklist */
+    .suggestions {
+      margin: 16px 0 20px;
+    }
+
+    .suggestion-header {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--heading-color);
+      margin-bottom: 8px;
+    }
+
+    .suggestion-list {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 14px;
+      color: var(--text-color);
+      line-height: 1.7;
+    }
+
+    .suggestion-list li {
+      margin-bottom: 4px;
+    }
+
+    /* Error Code */
+    .error-code {
+      color: var(--error-code-color);
+      font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      margin: 20px 0 24px;
+      text-transform: uppercase;
+    }
+
+    /* Brave Signature Wayback Machine Card */
+    .wayback-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 20px 0 24px;
+      display: none;
+    }
+
+    .wayback-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--heading-color);
+      margin-bottom: 6px;
+    }
+
+    .wayback-logo {
+      width: 18px;
+      height: 18px;
+      color: var(--link-color);
+      flex-shrink: 0;
+    }
+
+    .wayback-desc {
+      font-size: 13px;
+      color: var(--text-color);
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+
+    .wayback-btn {
+      background: transparent;
+      border: 1px solid var(--link-color);
+      color: var(--link-color);
+      border-radius: 18px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s;
+    }
+
+    .wayback-btn:active {
+      background: rgba(26, 115, 232, 0.12);
+    }
+
+    /* Buttons / Nav */
+    .nav-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    .primary-button {
+      background: var(--primary-btn-bg);
+      border: none;
+      border-radius: 20px;
+      color: var(--primary-btn-text);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      outline: none;
+      padding: 9px 22px;
+      transition: background 0.15s, opacity 0.15s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .primary-button:active {
+      background: var(--primary-btn-active);
+    }
+
+    .secondary-button {
+      background: var(--secondary-btn-bg);
+      border: 1px solid var(--secondary-btn-border);
+      border-radius: 20px;
+      color: var(--secondary-btn-text);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      outline: none;
+      padding: 8px 20px;
+      transition: background 0.15s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .secondary-button:active {
+      background: var(--secondary-btn-active);
+    }
+
+    /* Details Section */
+    .details-section {
+      border-top: 1px solid var(--card-border);
+      color: var(--text-color);
+      font-size: 13px;
+      line-height: 1.6;
+      margin-top: 24px;
+      padding-top: 16px;
+    }
+
+    .details-section.hidden {
+      display: none;
+    }
+
+    .proceed-link {
+      color: var(--danger-color);
+      cursor: pointer;
+      font-weight: 500;
+      text-decoration: underline;
+      display: inline-block;
+      margin-top: 12px;
+    }
+
+    .hsts-notice {
+      color: var(--danger-color);
+      font-weight: 500;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .interstitial-wrapper {
+        margin-top: 5vh;
+        padding: 0 20px 48px;
+      }
+      h1 {
+        font-size: 22px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="interstitial-wrapper">
+
+    <!-- Icon Container -->
+    <div id="icon-container" class="icon-container">
+      <!-- Sad Tab / Network generic icon (Chromium standard) -->
+      <svg id="iconSadTab" class="icon-svg" viewBox="0 0 48 48" fill="none">
+        <path stroke="currentColor" stroke-width="3" stroke-linecap="square" d="M1.5 8.5 v34 h45 v-28 m-3-3 h-10 v-3 m-3-3 h-10 m15 6 h-18 v-3 m-3-3 h-10"/>
+        <path stroke="currentColor" stroke-width="2" stroke-linecap="square" d="M12 35 h2 m2-2 h12 m2 2 h3 m2 2 h3 M11 21 l0 0 m0 4 h0 m4 0 h0 m0-4 h0 m-2 2 h0 M33 21 l0 0 m0 4 h0 m4 0 h0 m0-4 h0 m-2 2 h0"/>
+      </svg>
+      <!-- Offline / Disconnected icon -->
+      <svg id="iconOffline" class="icon-svg" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="1" y1="1" x2="23" y2="23"/>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
+        <path d="M10.71 5.05A16 16 0 0 1 22.58 9"/>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+        <line x1="12" y1="20" x2="12.01" y2="20"/>
+      </svg>
+      <!-- Security / Warning Triangle -->
+      <svg id="iconSecurity" class="icon-svg icon-danger" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <!-- Shields / Blocked Icon -->
+      <svg id="iconShields" class="icon-svg" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+      </svg>
+      <!-- Invalid URL / Broken Link Icon -->
+      <svg id="iconInvalidUrl" class="icon-svg" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+        <line x1="2" y1="2" x2="22" y2="22"/>
+      </svg>
+    </div>
+
+    <!-- Title -->
+    <h1><span id="titleText">This site can’t be reached</span></h1>
+
+    <!-- Main Message / Description -->
+    <div id="main-message">
+      <p id="mainDesc"><strong>example.com</strong>’s server IP address could not be found.</p>
+    </div>
+
+    <!-- Suggestions List -->
+    <div id="suggestions" class="suggestions">
+      <p id="suggestionHeader" class="suggestion-header">Try:</p>
+      <ul id="suggestionList" class="suggestion-list">
+        <li>Checking the connection</li>
+        <li>Checking the proxy, firewall, and DNS configuration</li>
+      </ul>
+    </div>
+
+    <!-- Error Code -->
+    <div id="errorCode" class="error-code">ERR_NAME_NOT_RESOLVED</div>
+
+    <!-- Brave Wayback Machine Prompt Card -->
+    <div id="waybackCard" class="wayback-card">
+      <div class="wayback-header">
+        <svg class="wayback-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 21h18M3 10h18M5 10v11M9 10v11M15 10v11M19 10v11M12 2l10 5H2l10-5z"/>
+        </svg>
+        <span class="wayback-title">Check for saved version</span>
+      </div>
+      <p class="wayback-desc">Sorry, that page is missing. Do you want to check if a saved version is available on the Wayback Machine?</p>
+      <button type="button" class="wayback-btn" id="btnWayback">Check Wayback Machine</button>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="nav-wrapper">
+      <button type="button" class="primary-button" id="primaryButton">Reload</button>
+      <button type="button" class="secondary-button" id="secondaryButton">Details</button>
+    </div>
+
+    <!-- Collapsible Details Section -->
+    <div id="detailsSection" class="details-section hidden">
+      <p id="technicalDetails"></p>
+      <div id="sslSection" style="display: none;">
+        <p id="hstsNotice" class="hsts-notice" style="display: none;">
+          You cannot visit <strong class="domain-text"></strong> right now because the website uses HSTS. Network errors and attacks are usually temporary, so this page will probably work later.
+        </p>
+        <p id="proceedWrapper">
+          <a href="#" class="proceed-link" id="btnProceedSsl">Proceed to <span class="domain-text"></span> (unsafe)</a>
+        </p>
+      </div>
+      <div id="shieldsSection" style="display: none;">
+        <p>
+          <a href="#" class="proceed-link" id="btnAllowShields">Temporarily allow <span class="domain-text"></span></a>
+        </p>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ── Parse Error Payload ──────────────────────────────────────────────────
+    function decodeErrorPayload() {
+      const b64 = '{{ERROR_JSON_B64}}';
+      if (!b64.startsWith('{{') && b64.length > 0) {
+        try {
+          const binString = atob(b64);
+          const bytes = Uint8Array.from(binString, c => c.charCodeAt(0));
+          return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+        } catch (e) {
+          try {
+            return JSON.parse(decodeURIComponent(escape(atob(b64))));
+          } catch (e2) {
+            try {
+              return JSON.parse(atob(b64));
+            } catch (e3) {}
+          }
+        }
+      }
+      return null;
+    }
+
+    let data = decodeErrorPayload();
+
+    if (!data) {
+      const p = new URLSearchParams(window.location.search);
+      let host = 'this site';
+      const rawUrl = p.get('url') || window.location.href;
+      try {
+        if (rawUrl && (rawUrl.startsWith('http://') || rawUrl.startsWith('https://'))) {
+          host = new URL(rawUrl).hostname;
+        }
+      } catch (e) {}
+
+      const rawError = p.get('error') || 'ERR_CONNECTION_FAILED';
+      const isInvalidResponse = rawError.includes('ERR_INVALID_RESPONSE') || rawError.includes('ERR_INVALID_HTTP_RESPONSE');
+
+      data = {
+        category: 'GENERIC',
+        errorCode: rawError,
+        title: isInvalidResponse ? 'This page isn’t working' : 'This site can’t be reached',
+        description: isInvalidResponse ? ('<strong>' + host + '</strong> sent an invalid response.') : ('<strong>' + host + '</strong> refused to connect.'),
+        url: rawUrl,
+        domain: host,
+        checklist: isInvalidResponse ? [
+          'The web server responded with invalid data or corrupted compression',
+          'Try reloading the page in a few moments',
+          'Contact the website owner if the problem persists'
+        ] : [
+          'Checking the connection',
+          'Checking the proxy and the firewall'
+        ],
+        primaryButtonText: 'Reload',
+        primaryButtonAction: 'reload',
+        secondaryButtonText: 'Details',
+        secondaryButtonAction: 'details',
+        isDanger: false,
+        technicalDetails: p.get('desc') || '',
+        isHstsEnforced: false,
+        canCheckWayback: isInvalidResponse
+      };
+    }
+
+    // ── DOM References ───────────────────────────────────────────────────────
+    const iconContainer = document.getElementById('icon-container');
+    const iconSadTab = document.getElementById('iconSadTab');
+    const iconOffline = document.getElementById('iconOffline');
+    const iconSecurity = document.getElementById('iconSecurity');
+    const iconShields = document.getElementById('iconShields');
+    const iconInvalidUrl = document.getElementById('iconInvalidUrl');
+    const titleText = document.getElementById('titleText');
+    const mainDesc = document.getElementById('mainDesc');
+    const suggestions = document.getElementById('suggestions');
+    const suggestionHeader = document.getElementById('suggestionHeader');
+    const suggestionList = document.getElementById('suggestionList');
+    const errorCodeEl = document.getElementById('errorCode');
+    const waybackCard = document.getElementById('waybackCard');
+    const primaryButton = document.getElementById('primaryButton');
+    const secondaryButton = document.getElementById('secondaryButton');
+    const detailsSection = document.getElementById('detailsSection');
+    const technicalDetails = document.getElementById('technicalDetails');
+    const sslSection = document.getElementById('sslSection');
+    const hstsNotice = document.getElementById('hstsNotice');
+    const proceedWrapper = document.getElementById('proceedWrapper');
+    const shieldsSection = document.getElementById('shieldsSection');
+
+    // ── Apply Populated Data ─────────────────────────────────────────────────
+    titleText.textContent = data.title;
+    mainDesc.innerHTML = data.description;
+    errorCodeEl.textContent = data.errorCode;
+    primaryButton.textContent = data.primaryButtonText;
+    secondaryButton.textContent = data.secondaryButtonText;
+
+    // Domain placeholders
+    document.querySelectorAll('.domain-text').forEach(el => {
+      el.textContent = data.domain || data.url;
+    });
+
+    // Technical details
+    technicalDetails.textContent = data.technicalDetails || ('Error Code: ' + data.errorCode);
+
+    // Checklist suggestions
+    if (data.checklist && data.checklist.length > 0) {
+      suggestionList.innerHTML = '';
+      data.checklist.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        suggestionList.appendChild(li);
+      });
+      suggestions.style.display = 'block';
+    } else {
+      suggestions.style.display = 'none';
+    }
+
+    // Wayback Machine card for 404, 5xx, or missing snapshot
+    if (data.canCheckWayback) {
+      waybackCard.style.display = 'block';
+    } else {
+      waybackCard.style.display = 'none';
+    }
+
+    // ── Category-Specific Icons & Layout (Simple & Authentic like Brave) ────
+    iconContainer.style.display = 'block';
+    iconSadTab.style.display = 'none';
+    iconOffline.style.display = 'none';
+    iconSecurity.style.display = 'none';
+    iconShields.style.display = 'none';
+    if (iconInvalidUrl) iconInvalidUrl.style.display = 'none';
+
+    if (data.category === 'OFFLINE') {
+      iconOffline.style.display = 'block';
+    } else if (data.category === 'SECURITY') {
+      iconSecurity.style.display = 'block';
+      sslSection.style.display = 'block';
+
+      if (data.isHstsEnforced) {
+        hstsNotice.style.display = 'block';
+        proceedWrapper.style.display = 'none';
+      }
+    } else if (data.category === 'SHIELDS_BLOCKED') {
+      iconShields.style.display = 'block';
+      shieldsSection.style.display = 'block';
+    } else if (data.category === 'INVALID_URL' || (data.errorCode && data.errorCode.includes('INVALID_URL'))) {
+      if (iconInvalidUrl) {
+        iconInvalidUrl.style.display = 'block';
+      } else {
+        iconSadTab.style.display = 'block';
+      }
+    } else {
+      // Default: sad tab network icon
+      iconSadTab.style.display = 'block';
+    }
+
+    // ── Actions & Native Bridge ──────────────────────────────────────────────
+    function execAction(action) {
+      const bridge = window.WebErrorBridge || window.WebErrorBridge;
+      switch (action) {
+        case 'reload':
+          try {
+            if (primaryButton && data.primaryButtonAction === 'reload') {
+              primaryButton.textContent = 'Reloading…';
+              setTimeout(() => {
+                if (primaryButton) {
+                  primaryButton.textContent = data.primaryButtonText || 'Reload';
+                }
+              }, 3000);
+            }
+          } catch(e) {}
+          if (bridge && typeof bridge.reload === 'function') {
+            try {
+              bridge.reload(data.url);
+            } catch(e) {
+              bridge.reload();
+            }
+          } else if (data.url && (data.url.startsWith('http://') || data.url.startsWith('https://'))) {
+            window.location.href = data.url;
+          } else {
+            window.location.reload();
+          }
+          break;
+        case 'reload_https':
+          if (data.url) {
+            const httpsUrl = data.url.replace(/^http:\/\//i, 'https://');
+            if (bridge && typeof bridge.reload === 'function') {
+              try {
+                bridge.reload(httpsUrl);
+              } catch(e) {
+                window.location.href = httpsUrl;
+              }
+            } else {
+              window.location.href = httpsUrl;
+            }
+          } else {
+            window.location.reload();
+          }
+          break;
+        case 'back':
+          if (bridge && typeof bridge.goBack === 'function') bridge.goBack();
+          else if (window.history.length > 1) window.history.back();
+          else window.location.href = 'about:blank';
+          break;
+        case 'home':
+          if (bridge && typeof bridge.goHome === 'function') bridge.goHome();
+          else window.location.href = 'about:blank';
+          break;
+        case 'details':
+        case 'advanced_ssl':
+          detailsSection.classList.toggle('hidden');
+          break;
+        case 'shields':
+          if (bridge && typeof bridge.openShields === 'function') bridge.openShields();
+          break;
+        case 'downloads':
+          if (bridge && typeof bridge.openDownloads === 'function') bridge.openDownloads();
+          break;
+        case 'wayback_machine':
+          if (bridge && typeof bridge.checkWaybackMachine === 'function') bridge.checkWaybackMachine(data.url);
+          else window.open('https://web.archive.org/web/*/' + encodeURIComponent(data.url));
+          break;
+        case 'search':
+          if (bridge && typeof bridge.search === 'function') bridge.search(data.domain || data.url);
+          else window.location.href = 'https://search.brave.com/search?q=' + encodeURIComponent(data.domain || '');
+          break;
+        case 'settings':
+          if (bridge && typeof bridge.openSettings === 'function') bridge.openSettings();
+          break;
+        case 'network_settings':
+          if (bridge && typeof bridge.openNetworkSettings === 'function') bridge.openNetworkSettings();
+          break;
+      }
+    }
+
+    primaryButton.addEventListener('click', () => execAction(data.primaryButtonAction));
+    secondaryButton.addEventListener('click', () => execAction(data.secondaryButtonAction));
+
+    document.getElementById('btnWayback').addEventListener('click', () => {
+      execAction('wayback_machine');
+    });
+
+    document.getElementById('btnProceedSsl').addEventListener('click', (e) => {
+      e.preventDefault();
+      const b = window.WebErrorBridge || window.WebErrorBridge;
+      if (b && b.proceedSsl) {
+        b.proceedSsl();
+      }
+    });
+
+    document.getElementById('btnAllowShields').addEventListener('click', (e) => {
+      e.preventDefault();
+      const b = window.WebErrorBridge || window.WebErrorBridge;
+      if (b && b.allowSiteShield) {
+        b.allowSiteShield(data.domain);
+      }
+    });
+  </script>
+</body>
+</html>

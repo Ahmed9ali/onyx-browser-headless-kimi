@@ -1,0 +1,8 @@
+{
+  "name": "Manta Browser",
+  "description": "Fast, private, and modern Android web browser with built-in ad and tracker blocking, multi-threaded downloads, and userscript support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

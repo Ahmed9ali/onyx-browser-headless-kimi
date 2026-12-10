@@ -1,0 +1,60 @@
+<resources>
+    <!-- Dark Theme: Google Dark Theme (matches google.com and Chrome in dark mode, not AMOLED) -->
+    <style name="Theme.OnyxBrowser" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryVariant">@color/primary_variant</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorSecondary">@color/secondary</item>
+        <item name="colorOnSecondary">@color/on_secondary</item>
+
+        <!-- Google Dark theme (matches web pages dark mode, e.g. Google Search, YouTube) -->
+        <item name="android:windowBackground">@color/background_dark</item>
+        <item name="colorSurface">@color/surface_dark</item>
+        <item name="colorSurfaceVariant">@color/surface_variant_dark</item>
+        <item name="colorOutline">@color/outline_dark</item>
+
+        <item name="android:statusBarColor">@color/background_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/background_dark</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <!-- Compatibility attributes for AppCompat & Vector drawables -->
+        <item name="colorControlNormal">@color/text_primary_dark</item>
+        <item name="android:colorControlNormal">@color/text_primary_dark</item>
+        <item name="colorControlHighlight">#26FFFFFF</item>
+        <item name="android:colorControlHighlight">#26FFFFFF</item>
+        <item name="colorOnSurface">@color/text_primary_dark</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary_dark</item>
+        <item name="android:textColorPrimary">@color/text_primary_dark</item>
+        <item name="android:textColorSecondary">@color/text_secondary_dark</item>
+
+        <!-- Global Typography: A little bold (medium weight 500) for sleek, modern UI readability -->
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="fontFamily">sans-serif-medium</item>
+
+        <item name="colorPrimaryContainer">#26FF5C38</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.OnyxBrowser.BottomSheetDialog</item>
+    </style>
+
+    <style name="Theme.OnyxBrowser.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.OnyxBrowser.BottomSheet</item>
+    </style>
+
+    <style name="Widget.OnyxBrowser.BottomSheet" parent="Widget.Material3.BottomSheet">
+        <item name="shapeAppearance">@style/ShapeAppearance.OnyxBrowser.BottomSheet</item>
+        <item name="backgroundTint">@color/settings_canvas_bg</item>
+    </style>
+
+    <style name="ShapeAppearance.OnyxBrowser.BottomSheet" parent="ShapeAppearance.Material3.Corner.None">
+        <item name="cornerSizeTopLeft">18dp</item>
+        <item name="cornerSizeTopRight">18dp</item>
+    </style>
+
+    <style name="Theme.OnyxBrowser.TabSwitcher" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+</resources>

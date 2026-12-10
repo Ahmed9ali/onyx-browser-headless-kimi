@@ -1,0 +1,1016 @@
+.
+├── AGENTS.md
+├── app
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src
+│       ├── main
+│       │   ├── AndroidManifest.xml
+│       │   ├── assets
+│       │   │   ├── automation
+│       │   │   │   ├── automation_executor.js
+│       │   │   │   ├── automation_recorder.js
+│       │   │   │   └── automation_scanner.js
+│       │   │   ├── brave-resources.json
+│       │   │   ├── easylist_rules.txt
+│       │   │   ├── error_page.html
+│       │   │   ├── eruda.min.js
+│       │   │   ├── markdown_previewer.html
+│       │   │   ├── marked.min.js
+│       │   │   └── scripts
+│       │   │       ├── adblock_procedural_engine.js
+│       │   │       ├── media_playback_observer.js
+│       │   │       ├── passkey_webauthn_polyfill.js
+│       │   │       └── userscript_wrapper.js
+│       │   ├── java
+│       │   │   ├── android
+│       │   │   │   └── print
+│       │   │   │       └── PdfPrintHelper.java
+│       │   │   └── com
+│       │   │       └── onyx
+│       │   │           └── browser
+│       │   │               ├── autofill
+│       │   │               │   └── AutofillHelper.kt
+│       │   │               ├── automation
+│       │   │               │   ├── AddDataChoiceScreen.kt
+│       │   │               │   ├── AutomationActivity.kt
+│       │   │               │   ├── AutomationBridge.kt
+│       │   │               │   ├── AutomationCompletedScreen.kt
+│       │   │               │   ├── AutomationEngine.kt
+│       │   │               │   ├── AutomationHomeScreen.kt
+│       │   │               │   ├── AutomationHud.kt
+│       │   │               │   ├── AutomationNavHost.kt
+│       │   │               │   ├── AutomationRunningScreen.kt
+│       │   │               │   ├── AutomationScriptRepository.kt
+│       │   │               │   ├── AutomationTheme.kt
+│       │   │               │   ├── CreateAutomationScreen.kt
+│       │   │               │   ├── DataGeneratorDialog.kt
+│       │   │               │   ├── DataGenerator.kt
+│       │   │               │   ├── GenerateDataScreen.kt
+│       │   │               │   ├── GroupDetailsScreen.kt
+│       │   │               │   ├── HudMode.kt
+│       │   │               │   ├── ImportScreen.kt
+│       │   │               │   ├── InAppDialogs.kt
+│       │   │               │   ├── MyDataScreen.kt
+│       │   │               │   ├── MyScriptsScreen.kt
+│       │   │               │   ├── PasteDataScreen.kt
+│       │   │               │   ├── RecordedStep.kt
+│       │   │               │   ├── ScriptDetailScreen.kt
+│       │   │               │   ├── SmartParser.kt
+│       │   │               │   └── VaultRepository.kt
+│       │   │               ├── BrowserApplication.kt
+│       │   │               ├── data
+│       │   │               │   ├── favicon
+│       │   │               │   │   └── FaviconManager.kt
+│       │   │               │   ├── filter
+│       │   │               │   │   ├── CustomFilterItem.kt
+│       │   │               │   │   └── FilterListManager.kt
+│       │   │               │   ├── local
+│       │   │               │   │   ├── AppDatabase.kt
+│       │   │               │   │   ├── BookmarkDao.kt
+│       │   │               │   │   ├── DownloadDao.kt
+│       │   │               │   │   ├── HistoryDao.kt
+│       │   │               │   │   ├── SecureDatabaseKeyProvider.kt
+│       │   │               │   │   ├── SitePermissionDao.kt
+│       │   │               │   │   ├── TabDao.kt
+│       │   │               │   │   ├── TabGroupDao.kt
+│       │   │               │   │   ├── UserScriptDao.kt
+│       │   │               │   │   └── UserScriptValueDao.kt
+│       │   │               │   ├── model
+│       │   │               │   │   ├── BookmarkItem.kt
+│       │   │               │   │   ├── DownloadItem.kt
+│       │   │               │   │   ├── HistoryItem.kt
+│       │   │               │   │   ├── QuickActionItem.kt
+│       │   │               │   │   ├── SearchEngine.kt
+│       │   │               │   │   ├── SearchSuggestion.kt
+│       │   │               │   │   ├── ShortcutItem.kt
+│       │   │               │   │   ├── SitePermissionEntity.kt
+│       │   │               │   │   ├── TabGroupItem.kt
+│       │   │               │   │   ├── TabItem.kt
+│       │   │               │   │   ├── UserScriptItem.kt
+│       │   │               │   │   └── UserScriptValueItem.kt
+│       │   │               │   ├── preferences
+│       │   │               │   │   ├── AppearancePreferences.kt
+│       │   │               │   │   ├── BrowserPreferences.kt
+│       │   │               │   │   ├── MediaAndDownloadPreferences.kt
+│       │   │               │   │   ├── SearchPreferences.kt
+│       │   │               │   │   ├── ShieldPreferences.kt
+│       │   │               │   │   └── UpdatePreferences.kt
+│       │   │               │   ├── repository
+│       │   │               │   │   ├── BookmarkRepository.kt
+│       │   │               │   │   ├── DownloadRepository.kt
+│       │   │               │   │   ├── HistoryRepository.kt
+│       │   │               │   │   └── SitePermissionRepository.kt
+│       │   │               │   └── search
+│       │   │               │       └── SearchSuggestionRepository.kt
+│       │   │               ├── di
+│       │   │               │   ├── AppContainer.kt
+│       │   │               │   └── AppViewModelFactory.kt
+│       │   │               ├── download
+│       │   │               │   ├── DownloadChunk.kt
+│       │   │               │   ├── DownloadCompleteReceiver.kt
+│       │   │               │   ├── DownloadEngine.kt
+│       │   │               │   ├── DownloadEngineManager.kt
+│       │   │               │   ├── DownloadForegroundService.kt
+│       │   │               │   ├── DownloadHandler.kt
+│       │   │               │   ├── DownloadNotificationHelper.kt
+│       │   │               │   ├── DownloadTask.kt
+│       │   │               │   ├── FileUtils.kt
+│       │   │               │   ├── NetworkMonitor.kt
+│       │   │               │   └── TokenBucketLimiter.kt
+│       │   │               ├── incognito
+│       │   │               │   ├── IncognitoNotificationHelper.kt
+│       │   │               │   └── IncognitoNotificationReceiver.kt
+│       │   │               ├── MainActivity.kt
+│       │   │               ├── media
+│       │   │               │   ├── MediaPlaybackBridge.kt
+│       │   │               │   └── MediaPlaybackService.kt
+│       │   │               ├── nativebridge
+│       │   │               │   └── AdBlockEngine.kt
+│       │   │               ├── privacy
+│       │   │               │   ├── ClearDataOnExitHelper.kt
+│       │   │               │   └── ClearOnExitService.kt
+│       │   │               ├── ui
+│       │   │               │   ├── bookmarks
+│       │   │               │   │   ├── BookmarksActivity.kt
+│       │   │               │   │   └── BookmarksAdapter.kt
+│       │   │               │   ├── browser
+│       │   │               │   │   ├── BrowserMenuCoordinator.kt
+│       │   │               │   │   ├── FileChooserCoordinator.kt
+│       │   │               │   │   ├── FindInPageController.kt
+│       │   │               │   │   ├── HomeScreenController.kt
+│       │   │               │   │   ├── NavigationCoordinator.kt
+│       │   │               │   │   ├── PageExportCoordinator.kt
+│       │   │               │   │   ├── PipController.kt
+│       │   │               │   │   ├── SearchController.kt
+│       │   │               │   │   ├── ToolbarLayoutController.kt
+│       │   │               │   │   ├── WebChromeCoordinator.kt
+│       │   │               │   │   └── WebContextMenuCoordinator.kt
+│       │   │               │   ├── common
+│       │   │               │   │   ├── BiometricAuthHelper.kt
+│       │   │               │   │   ├── SearchEngineIconHelper.kt
+│       │   │               │   │   ├── SearchEnginePickerBottomSheet.kt
+│       │   │               │   │   └── SearchEnginePopupMenu.kt
+│       │   │               │   ├── components
+│       │   │               │   │   ├── AppDialog.kt
+│       │   │               │   │   ├── AppTopBar.kt
+│       │   │               │   │   ├── CardContainer.kt
+│       │   │               │   │   ├── PreferenceItem.kt
+│       │   │               │   │   ├── RadioPreference.kt
+│       │   │               │   │   ├── SearchBox.kt
+│       │   │               │   │   ├── SwitchPreference.kt
+│       │   │               │   │   └── UpdateActionButton.kt
+│       │   │               │   ├── dialog
+│       │   │               │   │   ├── OpenInAppPromptDialog.kt
+│       │   │               │   │   └── WebPermissionBottomSheet.kt
+│       │   │               │   ├── downloads
+│       │   │               │   │   ├── ApkInstallerHelper.kt
+│       │   │               │   │   ├── DownloaderPickerAdapter.kt
+│       │   │               │   │   ├── DownloadPromptActivity.kt
+│       │   │               │   │   ├── DownloadPromptBottomSheet.kt
+│       │   │               │   │   ├── DownloadsActivity.kt
+│       │   │               │   │   ├── DownloadsAdapter.kt
+│       │   │               │   │   ├── ExternalDownloaderHelper.kt
+│       │   │               │   │   └── SelectDownloaderBottomSheet.kt
+│       │   │               │   ├── history
+│       │   │               │   │   ├── ClearHistoryDialog.kt
+│       │   │               │   │   ├── HistoryActivity.kt
+│       │   │               │   │   ├── HistoryAdapter.kt
+│       │   │               │   │   ├── HistoryDateUtils.kt
+│       │   │               │   │   └── HistoryListItem.kt
+│       │   │               │   ├── home
+│       │   │               │   │   ├── AdjustQuickActionsBottomSheet.kt
+│       │   │               │   │   ├── EditShortcutDialog.kt
+│       │   │               │   │   ├── FaviconRemember.kt
+│       │   │               │   │   ├── ManageShortcutsAdapter.kt
+│       │   │               │   │   ├── ManageShortcutsBottomSheet.kt
+│       │   │               │   │   ├── QuickActionsAdapter.kt
+│       │   │               │   │   └── ShortcutsAdapter.kt
+│       │   │               │   ├── menu
+│       │   │               │   │   ├── ContextMenuBottomSheet.kt
+│       │   │               │   │   ├── ElementPickerManager.kt
+│       │   │               │   │   ├── ImagePreviewDialog.kt
+│       │   │               │   │   ├── ImageSearchPickerBottomSheet.kt
+│       │   │               │   │   ├── LanguageSelectionDialog.kt
+│       │   │               │   │   ├── MenuBottomSheet.kt
+│       │   │               │   │   └── SiteShieldBottomSheet.kt
+│       │   │               │   ├── qr
+│       │   │               │   │   └── QrScannerActivity.kt
+│       │   │               │   ├── search
+│       │   │               │   │   └── SuggestionsAdapter.kt
+│       │   │               │   ├── settings
+│       │   │               │   │   ├── AboutActivity.kt
+│       │   │               │   │   ├── AccessibilitySettingsActivity.kt
+│       │   │               │   │   ├── AddEditSearchEngineBottomSheet.kt
+│       │   │               │   │   ├── appearance
+│       │   │               │   │   │   ├── AddressBarSettingsActivity.kt
+│       │   │               │   │   │   ├── AppearanceActivity.kt
+│       │   │               │   │   │   └── ThemePickerBottomSheet.kt
+│       │   │               │   │   ├── AutofillSettingsActivity.kt
+│       │   │               │   │   ├── DownloadManagerPickerBottomSheet.kt
+│       │   │               │   │   ├── DownloadSettingsActivity.kt
+│       │   │               │   │   ├── SearchEngineSettingsActivity.kt
+│       │   │               │   │   ├── SettingsActivity.kt
+│       │   │               │   │   ├── SettingsNavigator.kt
+│       │   │               │   │   ├── shields
+│       │   │               │   │   │   ├── AddFilterUrlBottomSheet.kt
+│       │   │               │   │   │   ├── BlockingLevelPickerBottomSheet.kt
+│       │   │               │   │   │   ├── ClearOnExitBottomSheet.kt
+│       │   │               │   │   │   ├── ContentFiltersActivity.kt
+│       │   │               │   │   │   ├── CookieModePickerBottomSheet.kt
+│       │   │               │   │   │   ├── CreateCustomFilterBottomSheet.kt
+│       │   │               │   │   │   ├── CustomRulesBottomSheet.kt
+│       │   │               │   │   │   ├── DnsProviderPickerBottomSheet.kt
+│       │   │               │   │   │   ├── FilterListsBottomSheet.kt
+│       │   │               │   │   │   ├── HttpsModePickerBottomSheet.kt
+│       │   │               │   │   │   ├── ManageBlockedElementsBottomSheet.kt
+│       │   │               │   │   │   └── ShieldsActivity.kt
+│       │   │               │   │   ├── site
+│       │   │               │   │   │   ├── AllSitesBottomSheet.kt
+│       │   │               │   │   │   ├── SingleSiteSettingsBottomSheet.kt
+│       │   │               │   │   │   ├── SitePermissionCategoryBottomSheet.kt
+│       │   │               │   │   │   └── SiteSettingsActivity.kt
+│       │   │               │   │   ├── UserAgentPickerBottomSheet.kt
+│       │   │               │   │   ├── userscript
+│       │   │               │   │   │   ├── AddScriptOptionsBottomSheet.kt
+│       │   │               │   │   │   ├── DeleteUserScriptDialog.kt
+│       │   │               │   │   │   ├── ImportScriptUrlBottomSheet.kt
+│       │   │               │   │   │   ├── InstallUserScriptBottomSheet.kt
+│       │   │               │   │   │   ├── UserScriptAdapter.kt
+│       │   │               │   │   │   ├── UserScriptEditorActivity.kt
+│       │   │               │   │   │   ├── UserScriptsActivity.kt
+│       │   │               │   │   │   └── UserScriptSyntaxHighlighter.kt
+│       │   │               │   │   └── VideoSettingsActivity.kt
+│       │   │               │   ├── tabs
+│       │   │               │   │   ├── ClearBrowsingDataDialog.kt
+│       │   │               │   │   ├── CloseAllTabsDialog.kt
+│       │   │               │   │   ├── GridReorder.kt
+│       │   │               │   │   ├── TabCoordinator.kt
+│       │   │               │   │   ├── TabGroupBottomBar.kt
+│       │   │               │   │   ├── TabsAdapter.kt
+│       │   │               │   │   └── TabSwitcherBottomSheet.kt
+│       │   │               │   ├── theme
+│       │   │               │   │   ├── AccentColorManager.kt
+│       │   │               │   │   ├── Color.kt
+│       │   │               │   │   ├── Shape.kt
+│       │   │               │   │   ├── Theme.kt
+│       │   │               │   │   └── Type.kt
+│       │   │               │   ├── viewmodel
+│       │   │               │   │   ├── BookmarksViewModel.kt
+│       │   │               │   │   ├── BrowserUiState.kt
+│       │   │               │   │   ├── BrowserViewModel.kt
+│       │   │               │   │   ├── BrowserWebViewClient.kt
+│       │   │               │   │   ├── BrowserWebView.kt
+│       │   │               │   │   ├── DownloadsViewModel.kt
+│       │   │               │   │   └── HistoryViewModel.kt
+│       │   │               │   └── widget
+│       │   │               │       ├── SearchWidgetManager.kt
+│       │   │               │       ├── SearchWidgetPinnedReceiver.kt
+│       │   │               │       └── SearchWidgetProvider.kt
+│       │   │               ├── update
+│       │   │               │   ├── AppUpdateDownloader.kt
+│       │   │               │   ├── AppUpdateManager.kt
+│       │   │               │   ├── AppUpdateModels.kt
+│       │   │               │   ├── AppUpdateNotifier.kt
+│       │   │               │   ├── AppUpdatePromptHelper.kt
+│       │   │               │   ├── ReleaseFeedParser.kt
+│       │   │               │   └── UpdateScheduler.kt
+│       │   │               ├── userscript
+│       │   │               │   ├── UserScriptBridge.kt
+│       │   │               │   ├── UserScriptManager.kt
+│       │   │               │   ├── UserScriptMetadata.kt
+│       │   │               │   ├── UserScriptNotificationHelper.kt
+│       │   │               │   └── UserScriptUrlMatcher.kt
+│       │   │               └── web
+│       │   │                   ├── adblock
+│       │   │                   │   ├── AdBlockDocumentStart.kt
+│       │   │                   │   ├── AdBlockDomainManager.kt
+│       │   │                   │   ├── AdBlockServiceWorkerHelper.kt
+│       │   │                   │   └── DsdHydrationFix.kt
+│       │   │                   ├── AssetScriptLoader.kt
+│       │   │                   ├── bridge
+│       │   │                   │   ├── BlobBridge.kt
+│       │   │                   │   ├── ChromeEnvironmentBridge.kt
+│       │   │                   │   ├── FormBridge.kt
+│       │   │                   │   ├── NotificationBridge.kt
+│       │   │                   │   ├── PasskeyWebAuthnBridge.kt
+│       │   │                   │   ├── RegexFindBridge.kt
+│       │   │                   │   ├── ShieldBridge.kt
+│       │   │                   │   ├── TouchBridge.kt
+│       │   │                   │   └── WebGLCompatibilityBridge.kt
+│       │   │                   ├── BrowserWebChromeClient.kt
+│       │   │                   ├── BrowserWebViewClient.kt
+│       │   │                   ├── BrowserWebView.kt
+│       │   │                   ├── DesktopModeManager.kt
+│       │   │                   ├── DevToolsManager.kt
+│       │   │                   ├── EmptyInputStream.kt
+│       │   │                   ├── error
+│       │   │                   │   ├── SyntheticNavigationState.kt
+│       │   │                   │   ├── WebErrorBridge.kt
+│       │   │                   │   └── WebErrorHandler.kt
+│       │   │                   ├── interceptor
+│       │   │                   │   ├── AdBlockRequestInterceptor.kt
+│       │   │                   │   ├── AuthBypassInterceptor.kt
+│       │   │                   │   ├── HttpsUpgradeInterceptor.kt
+│       │   │                   │   ├── PrivacyUrlSanitizer.kt
+│       │   │                   │   ├── RealInterceptorChain.kt
+│       │   │                   │   └── RequestInterceptor.kt
+│       │   │                   ├── LocalFileLoader.kt
+│       │   │                   ├── MediaPlaybackManager.kt
+│       │   │                   ├── navigation
+│       │   │                   │   └── ExternalNavigationHandler.kt
+│       │   │                   ├── SiteDataManager.kt
+│       │   │                   ├── TabActionCallback.kt
+│       │   │                   ├── translate
+│       │   │                   │   ├── PageTranslateBridge.kt
+│       │   │                   │   └── PageTranslateManager.kt
+│       │   │                   └── UserAgentManager.kt
+│       │   └── res
+│       │       ├── color
+│       │       │   └── tab_mode_icon_tint.xml
+│       │       ├── drawable
+│       │       │   ├── arrow_cool_down_24px.xml
+│       │       │   ├── arrow_warm_up_24px.xml
+│       │       │   ├── bg_address_bar_check_badge.xml
+│       │       │   ├── bg_address_bar_option_selected.xml
+│       │       │   ├── bg_address_bar_option_unselected.xml
+│       │       │   ├── bg_address_bar_pill.xml
+│       │       │   ├── bg_address_bar_radio_unselected.xml
+│       │       │   ├── bg_banner_default.xml
+│       │       │   ├── bg_bottom_sheet_soft_menu.xml
+│       │       │   ├── bg_box_tile.xml
+│       │       │   ├── bg_card_tab.xml
+│       │       │   ├── bg_chip_suggestion.xml
+│       │       │   ├── bg_circle_action.xml
+│       │       │   ├── bg_circle_danger.xml
+│       │       │   ├── bg_circle_frosted.xml
+│       │       │   ├── bg_circle_primary.xml
+│       │       │   ├── bg_drag_handle.xml
+│       │       │   ├── bg_dropdown_popup.xml
+│       │       │   ├── bg_history_card_bottom.xml
+│       │       │   ├── bg_history_card_collapsed.xml
+│       │       │   ├── bg_history_card_middle.xml
+│       │       │   ├── bg_history_card_top.xml
+│       │       │   ├── bg_history_icon_placeholder.xml
+│       │       │   ├── bg_home_card.xml
+│       │       │   ├── bg_home_wallpaper.xml
+│       │       │   ├── bg_material_box.xml
+│       │       │   ├── bg_notification_dot.xml
+│       │       │   ├── bg_pill_badge.xml
+│       │       │   ├── bg_pill_danger.xml
+│       │       │   ├── bg_pill_frosted.xml
+│       │       │   ├── bg_qr_frame.xml
+│       │       │   ├── bg_qr_laser.xml
+│       │       │   ├── bg_qr_viewfinder.xml
+│       │       │   ├── bg_search_bar.xml
+│       │       │   ├── bg_search_input.xml
+│       │       │   ├── bg_search_widget.xml
+│       │       │   ├── bg_shortcut_circle.xml
+│       │       │   ├── bg_tab_action_button.xml
+│       │       │   ├── bg_tab_badge.xml
+│       │       │   ├── bg_tab_count_box.xml
+│       │       │   ├── bg_tab_mode_selector.xml
+│       │       │   ├── bg_tab_pill_container.xml
+│       │       │   ├── bg_tab_pill_selected.xml
+│       │       │   ├── bg_tab_pill_unselected.xml
+│       │       │   ├── bg_top_bar_box.xml
+│       │       │   ├── bg_undo_toast.xml
+│       │       │   ├── bg_warning_banner.xml
+│       │       │   ├── bg_widget_action.xml
+│       │       │   ├── bg_widget_badge.xml
+│       │       │   ├── bg_widget_circle_button.xml
+│       │       │   ├── bg_widget_container.xml
+│       │       │   ├── bg_widget_pill.xml
+│       │       │   ├── ic_add_24.xml
+│       │       │   ├── ic_add_to_home_screen.xml
+│       │       │   ├── ic_add.xml
+│       │       │   ├── ic_alert_triangle.xml
+│       │       │   ├── ic_android.xml
+│       │       │   ├── ic_app_emblem.xml
+│       │       │   ├── ic_app_logo.xml
+│       │       │   ├── ic_arrow_back.xml
+│       │       │   ├── ic_arrow_left_24.xml
+│       │       │   ├── ic_aspect_ratio.xml
+│       │       │   ├── ic_automation_24.xml
+│       │       │   ├── ic_bell.xml
+│       │       │   ├── ic_block_element.xml
+│       │       │   ├── ic_bookmark_24.xml
+│       │       │   ├── ic_bookmark_add.xml
+│       │       │   ├── ic_bookmark_border.xml
+│       │       │   ├── ic_bookmark_filled.xml
+│       │       │   ├── ic_bookmark_remove.xml
+│       │       │   ├── ic_bookmarks_24.xml
+│       │       │   ├── ic_bookmarks_book.xml
+│       │       │   ├── ic_bookmark_solid_24.xml
+│       │       │   ├── ic_bookmark.xml
+│       │       │   ├── ic_bot.xml
+│       │       │   ├── ic_brand_facebook.xml
+│       │       │   ├── ic_brand_github.xml
+│       │       │   ├── ic_brand_google.xml
+│       │       │   ├── ic_brand_reddit.xml
+│       │       │   ├── ic_brand_telegram.xml
+│       │       │   ├── ic_brand_wikipedia.xml
+│       │       │   ├── ic_brand_youtube.xml
+│       │       │   ├── ic_broom.xml
+│       │       │   ├── ic_brush.xml
+│       │       │   ├── ic_bug_report.xml
+│       │       │   ├── ic_camera.xml
+│       │       │   ├── ic_check_24.xml
+│       │       │   ├── ic_check.xml
+│       │       │   ├── ic_chevron_down.xml
+│       │       │   ├── ic_chevron_right.xml
+│       │       │   ├── ic_clipboard.xml
+│       │       │   ├── ic_close.xml
+│       │       │   ├── ic_code.xml
+│       │       │   ├── ic_copy.xml
+│       │       │   ├── ic_delete.xml
+│       │       │   ├── ic_desktop.xml
+│       │       │   ├── ic_document_download_24.xml
+│       │       │   ├── ic_downloads_24.xml
+│       │       │   ├── ic_download.xml
+│       │       │   ├── ic_edit_24.xml
+│       │       │   ├── ic_edit.xml
+│       │       │   ├── ic_engine_bing.png
+│       │       │   ├── ic_engine_brave.png
+│       │       │   ├── ic_engine_duckduckgo.png
+│       │       │   ├── ic_engine_google.png
+│       │       │   ├── ic_engine_startpage.png
+│       │       │   ├── ic_engine_yahoo.png
+│       │       │   ├── ic_external.xml
+│       │       │   ├── ic_fast_forward.xml
+│       │       │   ├── ic_fast_rewind.xml
+│       │       │   ├── ic_file.xml
+│       │       │   ├── ic_fire_24.xml
+│       │       │   ├── ic_flash_off.xml
+│       │       │   ├── ic_flash_on.xml
+│       │       │   ├── ic_floating_window.xml
+│       │       │   ├── ic_folder.xml
+│       │       │   ├── ic_headphones.xml
+│       │       │   ├── ic_history.xml
+│       │       │   ├── ic_home.xml
+│       │       │   ├── ic_image.xml
+│       │       │   ├── ic_incognito_glasses.xml
+│       │       │   ├── ic_incognito.xml
+│       │       │   ├── ic_info.xml
+│       │       │   ├── ic_insert_query.xml
+│       │       │   ├── ic_keyboard_arrow_down.xml
+│       │       │   ├── ic_keyboard_arrow_up.xml
+│       │       │   ├── ic_launcher_background.xml
+│       │       │   ├── ic_launcher_foreground.xml
+│       │       │   ├── ic_launcher_monochrome.xml
+│       │       │   ├── ic_layers.xml
+│       │       │   ├── ic_link.xml
+│       │       │   ├── ic_location.xml
+│       │       │   ├── ic_lock.xml
+│       │       │   ├── ic_menu_hamburger_24.xml
+│       │       │   ├── ic_mic.xml
+│       │       │   ├── ic_more_vert.xml
+│       │       │   ├── ic_network.xml
+│       │       │   ├── ic_open_in_new.xml
+│       │       │   ├── ic_package.xml
+│       │       │   ├── ic_pause.xml
+│       │       │   ├── ic_phone.xml
+│       │       │   ├── ic_picture_in_picture.xml
+│       │       │   ├── ic_play_arrow.xml
+│       │       │   ├── ic_play_circle.xml
+│       │       │   ├── ic_player_box.xml
+│       │       │   ├── ic_qr_code.xml
+│       │       │   ├── ic_refresh.xml
+│       │       │   ├── ic_search_widget.xml
+│       │       │   ├── ic_search.xml
+│       │       │   ├── ic_sensors.xml
+│       │       │   ├── ic_settings.xml
+│       │       │   ├── ic_share.xml
+│       │       │   ├── ic_shield_check_small.xml
+│       │       │   ├── ic_shield_lock.xml
+│       │       │   ├── ic_shield.xml
+│       │       │   ├── ic_shred_data.xml
+│       │       │   ├── ic_sun.xml
+│       │       │   ├── ic_tab_close.xml
+│       │       │   ├── ic_tablet.xml
+│       │       │   ├── ic_tabs.xml
+│       │       │   ├── ic_terminal_outline.xml
+│       │       │   ├── ic_theme_dark.xml
+│       │       │   ├── ic_theme_light.xml
+│       │       │   ├── ic_theme_system.xml
+│       │       │   ├── ic_translate.xml
+│       │       │   ├── ic_visibility_off.xml
+│       │       │   ├── ic_visibility.xml
+│       │       │   ├── ic_volume.xml
+│       │       │   ├── ic_web.xml
+│       │       │   ├── ic_wifi.xml
+│       │       │   ├── play_arrow_24px.xml
+│       │       │   ├── vector_phone_bottom_silhouette.xml
+│       │       │   └── vector_phone_top_silhouette.xml
+│       │       ├── layout
+│       │       │   ├── activity_about.xml
+│       │       │   ├── activity_accessibility_settings.xml
+│       │       │   ├── activity_address_bar_settings.xml
+│       │       │   ├── activity_appearance.xml
+│       │       │   ├── activity_autofill_settings.xml
+│       │       │   ├── activity_bookmarks.xml
+│       │       │   ├── activity_content_filters.xml
+│       │       │   ├── activity_download_prompt.xml
+│       │       │   ├── activity_download_settings.xml
+│       │       │   ├── activity_downloads.xml
+│       │       │   ├── activity_history.xml
+│       │       │   ├── activity_main.xml
+│       │       │   ├── activity_qr_scanner.xml
+│       │       │   ├── activity_search_engine_settings.xml
+│       │       │   ├── activity_settings.xml
+│       │       │   ├── activity_shields.xml
+│       │       │   ├── activity_site_settings.xml
+│       │       │   ├── activity_userscript_editor.xml
+│       │       │   ├── activity_userscripts.xml
+│       │       │   ├── activity_video_settings.xml
+│       │       │   ├── bottom_sheet_add_filter_url.xml
+│       │       │   ├── bottom_sheet_add_script_options.xml
+│       │       │   ├── bottom_sheet_add_search_engine.xml
+│       │       │   ├── bottom_sheet_all_sites.xml
+│       │       │   ├── bottom_sheet_blocking_level_picker.xml
+│       │       │   ├── bottom_sheet_clear_on_exit.xml
+│       │       │   ├── bottom_sheet_context_menu.xml
+│       │       │   ├── bottom_sheet_cookie_mode_picker.xml
+│       │       │   ├── bottom_sheet_create_custom_filter.xml
+│       │       │   ├── bottom_sheet_custom_rules.xml
+│       │       │   ├── bottom_sheet_dns_provider_picker.xml
+│       │       │   ├── bottom_sheet_download_details.xml
+│       │       │   ├── bottom_sheet_download_item_menu.xml
+│       │       │   ├── bottom_sheet_download_manager_picker.xml
+│       │       │   ├── bottom_sheet_download_prompt.xml
+│       │       │   ├── bottom_sheet_filter_lists.xml
+│       │       │   ├── bottom_sheet_https_mode_picker.xml
+│       │       │   ├── bottom_sheet_image_search.xml
+│       │       │   ├── bottom_sheet_install_userscript.xml
+│       │       │   ├── bottom_sheet_manage_shortcuts.xml
+│       │       │   ├── bottom_sheet_menu.xml
+│       │       │   ├── bottom_sheet_search_engine_picker.xml
+│       │       │   ├── bottom_sheet_select_downloader.xml
+│       │       │   ├── bottom_sheet_single_site_settings.xml
+│       │       │   ├── bottom_sheet_site_permission_category.xml
+│       │       │   ├── bottom_sheet_site_shield.xml
+│       │       │   ├── bottom_sheet_tab_switcher.xml
+│       │       │   ├── bottom_sheet_theme_picker.xml
+│       │       │   ├── bottom_sheet_user_agent_picker.xml
+│       │       │   ├── bottom_sheet_web_permission_request.xml
+│       │       │   ├── dialog_adjust_quick_actions.xml
+│       │       │   ├── dialog_clear_browsing_data.xml
+│       │       │   ├── dialog_confirm_clear_history.xml
+│       │       │   ├── dialog_confirm_close_all_tabs.xml
+│       │       │   ├── dialog_edit_bookmark.xml
+│       │       │   ├── dialog_edit_shortcut.xml
+│       │       │   ├── dialog_image_preview.xml
+│       │       │   ├── dialog_import_script_url.xml
+│       │       │   ├── dialog_open_in_app_prompt.xml
+│       │       │   ├── dialog_select_language.xml
+│       │       │   ├── dialog_update_available.xml
+│       │       │   ├── dialog_update_progress.xml
+│       │       │   ├── fragment_home.xml
+│       │       │   ├── item_adjust_quick_action.xml
+│       │       │   ├── item_bookmark.xml
+│       │       │   ├── item_content_filter.xml
+│       │       │   ├── item_downloader_picker.xml
+│       │       │   ├── item_download.xml
+│       │       │   ├── item_dropdown_time_range.xml
+│       │       │   ├── item_filter_list.xml
+│       │       │   ├── item_history_header.xml
+│       │       │   ├── item_history.xml
+│       │       │   ├── item_home_shortcut.xml
+│       │       │   ├── item_language_option.xml
+│       │       │   ├── item_manage_shortcut.xml
+│       │       │   ├── item_quick_action.xml
+│       │       │   ├── item_search_clipboard_suggestion.xml
+│       │       │   ├── item_search_domain_suggestion.xml
+│       │       │   ├── item_search_engine_setting.xml
+│       │       │   ├── item_search_engine.xml
+│       │       │   ├── item_search_suggestion.xml
+│       │       │   ├── item_suggested_shortcut.xml
+│       │       │   ├── item_suggestion_chip.xml
+│       │       │   ├── item_tab.xml
+│       │       │   ├── item_user_agent_template.xml
+│       │       │   ├── item_userscript.xml
+│       │       │   ├── popup_bookmark_menu.xml
+│       │       │   ├── popup_search_engine_picker.xml
+│       │       │   ├── popup_tab_switcher_menu.xml
+│       │       │   └── widget_search_bar.xml
+│       │       ├── menu
+│       │       │   └── menu_bookmark_item.xml
+│       │       ├── mipmap
+│       │       │   ├── ic_launcher_round.xml
+│       │       │   └── ic_launcher.xml
+│       │       ├── mipmap-hdpi
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-mdpi
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xhdpi
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xxhdpi
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── mipmap-xxxhdpi
+│       │       │   ├── ic_launcher_foreground.png
+│       │       │   ├── ic_launcher.png
+│       │       │   └── ic_launcher_round.png
+│       │       ├── raw
+│       │       │   └── keep.xml
+│       │       ├── values
+│       │       │   ├── colors.xml
+│       │       │   ├── strings.xml
+│       │       │   └── themes.xml
+│       │       ├── values-night
+│       │       │   ├── colors.xml
+│       │       │   └── themes.xml
+│       │       └── xml
+│       │           ├── file_paths.xml
+│       │           ├── network_security_config.xml
+│       │           ├── search_widget_info.xml
+│       │           └── shortcuts.xml
+│       └── test
+│           └── java
+│               └── com
+│                   └── onyx
+│                       └── browser
+│                           ├── data
+│                           │   ├── DomainPreferencesTest.kt
+│                           │   ├── RepositoryLayerTest.kt
+│                           │   ├── SitePermissionEntityTest.kt
+│                           │   └── TabGroupAndArchiveModelsTest.kt
+│                           ├── download
+│                           │   └── DownloadModelsTest.kt
+│                           ├── update
+│                           │   └── AppUpdateManagerTest.kt
+│                           ├── userscript
+│                           │   ├── UserScriptMetadataTest.kt
+│                           │   ├── UserScriptSyntaxHighlighterTest.kt
+│                           │   ├── UserScriptUrlMatcherTest.kt
+│                           │   └── UserScriptWrapperTemplateTest.kt
+│                           └── web
+│                               ├── interceptor
+│                               │   └── InterceptorPipelineTest.kt
+│                               └── navigation
+│                                   └── ExternalNavigationHandlerTest.kt
+├── build.gradle.kts
+├── CONTRIBUTING.md
+├── core
+│   └── common
+│       ├── build.gradle.kts
+│       └── src
+│           └── main
+│               └── java
+│                   └── com
+│                       └── onyx
+│                           └── browser
+│                               └── core
+│                                   └── common
+│                                       ├── DispatcherProvider.kt
+│                                       └── ResultState.kt
+├── docs
+│   ├── ARCHITECTURE.md
+│   ├── FEATURES.md
+│   ├── logo.png
+│   └── WEBVIEW.md
+├── external
+│   ├── adblock-lists
+│   │   ├── brave-lists
+│   │   │   ├── brave-android-specific.txt
+│   │   │   ├── brave-checks.txt
+│   │   │   ├── brave-cookie-notice-blocker-exceptions.txt
+│   │   │   ├── brave-cookie-specific.txt
+│   │   │   ├── brave-experimental-cookie.txt
+│   │   │   ├── brave-firstpart-regional.txt
+│   │   │   ├── brave-firstparty-cname.txt
+│   │   │   ├── brave-firstparty-regional.txt
+│   │   │   ├── brave-firstparty.txt
+│   │   │   ├── brave-ios-specific.txt
+│   │   │   ├── brave-pageview.txt
+│   │   │   ├── brave-social.txt
+│   │   │   ├── brave-specific.txt
+│   │   │   ├── brave-sugarcoat.txt
+│   │   │   ├── brave-twitch.txt
+│   │   │   ├── brave-unbreak.txt
+│   │   │   ├── clean-urls.json
+│   │   │   ├── clean-urls-permissions.json
+│   │   │   ├── debounce.json
+│   │   │   ├── embed-exceptions-facebook.txt
+│   │   │   ├── embed-exceptions-linkedin.txt
+│   │   │   ├── embed-exceptions-twitter.txt
+│   │   │   ├── experimental.txt
+│   │   │   ├── filters-mirror.txt
+│   │   │   ├── https-upgrade-exceptions-list.txt
+│   │   │   ├── localhost-permission-allow-list.txt
+│   │   │   ├── query-filter.json
+│   │   │   ├── README.md
+│   │   │   ├── request-otr.json
+│   │   │   ├── webcompat-exceptions.json
+│   │   │   ├── yt-distracting.txt
+│   │   │   ├── yt-recommended.txt
+│   │   │   └── yt-shorts.txt
+│   │   ├── brave-unbreak.txt
+│   │   ├── custom
+│   │   │   └── is.txt
+│   │   ├── .fopconfig
+│   │   ├── .gitattributes
+│   │   ├── .github
+│   │   │   ├── CODEOWNERS
+│   │   │   └── workflows
+│   │   │       ├── debounce-validation.yml
+│   │   │       ├── main.yml
+│   │   │       ├── query-filter-validation.yml
+│   │   │       └── sync-uassets-yt-rpnt-exception.yml
+│   │   ├── .gitignore
+│   │   ├── LICENSE
+│   │   ├── package.json
+│   │   ├── README.md
+│   │   ├── renovate.json
+│   │   ├── scripts
+│   │   │   └── sync_yt_rpnt_exception.py
+│   │   └── tools
+│   │       ├── debounce_validation
+│   │       │   ├── requirements.txt
+│   │       │   └── test_debounce_validation.py
+│   │       ├── gen_localhost_rules.py
+│   │       ├── validate_query_filter.py
+│   │       └── validate_webcompat.sh
+│   └── adblock-rust
+│       ├── benches
+│       │   ├── bench_cosmetic_matching.rs
+│       │   ├── bench_matching.rs
+│       │   ├── bench_memory.rs
+│       │   ├── bench_redirect_performance.rs
+│       │   ├── bench_regex.rs
+│       │   ├── bench_rules.rs
+│       │   ├── bench_serialization.rs
+│       │   └── bench_url.rs
+│       ├── Cargo.toml
+│       ├── CHANGELOG.md
+│       ├── data
+│       │   ├── brave
+│       │   │   ├── brave-main-list.txt
+│       │   │   ├── brave-resources.json
+│       │   │   ├── brave-unbreak.txt
+│       │   │   └── coin-miners.txt
+│       │   ├── easylist.to
+│       │   │   ├── easylist
+│       │   │   │   ├── easylist.txt
+│       │   │   │   └── easyprivacy.txt
+│       │   │   └── easylistgermany
+│       │   │       └── easylistgermany.txt
+│       │   ├── fetch-live-lists.js
+│       │   ├── matching-test-requests.json
+│       │   ├── regressions.tsv
+│       │   ├── regression-testing
+│       │   │   ├── easylist.txt
+│       │   │   └── easyprivacy.txt
+│       │   ├── slim-list.txt
+│       │   ├── test
+│       │   │   ├── abpjf.txt
+│       │   │   ├── brave-unbreak.txt
+│       │   │   ├── disconnect-simple-malware.txt
+│       │   │   ├── fake-uBO-files
+│       │   │   │   ├── redirect-resources.js
+│       │   │   │   ├── scriptlets2.js
+│       │   │   │   ├── scriptlets.js
+│       │   │   │   └── web_accessible_resources
+│       │   │   │       ├── 1x1.gif
+│       │   │   │       ├── 2x2.png
+│       │   │   │       ├── 32x32.png
+│       │   │   │       ├── 3x2.png
+│       │   │   │       ├── addthis_widget.js
+│       │   │   │       ├── amazon_ads.js
+│       │   │   │       ├── amazon_apstag.js
+│       │   │   │       ├── ampproject_v0.js
+│       │   │   │       ├── chartbeat.js
+│       │   │   │       ├── click2load.html
+│       │   │   │       ├── doubleclick_instream_ad_status.js
+│       │   │   │       ├── empty
+│       │   │   │       ├── epicker-ui.html
+│       │   │   │       ├── fingerprint2.js
+│       │   │   │       ├── fingerprint3.js
+│       │   │   │       ├── google-analytics_analytics.js
+│       │   │   │       ├── google-analytics_cx_api.js
+│       │   │   │       ├── google-analytics_ga.js
+│       │   │   │       ├── google-analytics_inpage_linkid.js
+│       │   │   │       ├── google-ima.js
+│       │   │   │       ├── googlesyndication_adsbygoogle.js
+│       │   │   │       ├── googletagmanager_gtm.js
+│       │   │   │       ├── googletagservices_gpt.js
+│       │   │   │       ├── hd-main.js
+│       │   │   │       ├── ligatus_angular-tag.js
+│       │   │   │       ├── monkeybroker.js
+│       │   │   │       ├── mxpnl_mixpanel.js
+│       │   │   │       ├── nobab2.js
+│       │   │   │       ├── nobab.js
+│       │   │   │       ├── noeval.js
+│       │   │   │       ├── noeval-silent.js
+│       │   │   │       ├── nofab.js
+│       │   │   │       ├── noop-0.1s.mp3
+│       │   │   │       ├── noop-0.5s.mp3
+│       │   │   │       ├── noop-1s.mp4
+│       │   │   │       ├── noop.css
+│       │   │   │       ├── noop.html
+│       │   │   │       ├── noop.js
+│       │   │   │       ├── noop.txt
+│       │   │   │       ├── noop-vmap1.0.xml
+│       │   │   │       ├── outbrain-widget.js
+│       │   │   │       ├── popads-dummy.js
+│       │   │   │       ├── popads.js
+│       │   │   │       ├── prebid-ads.js
+│       │   │   │       ├── README.txt
+│       │   │   │       ├── scorecardresearch_beacon.js
+│       │   │   │       └── window.open-defuser.js
+│       │   │   ├── malwaredomainlist_justhosts.txt
+│       │   │   ├── malwaredomainlist.txt
+│       │   │   ├── malwaredomains.txt
+│       │   │   ├── short-sitelist.txt
+│       │   │   ├── sitelist.txt
+│       │   │   ├── spam404-main-blacklist.txt
+│       │   │   ├── top500-sitelist.txt
+│       │   │   └── ublock-unbreak.txt
+│       │   ├── uBlockOrigin
+│       │   │   ├── badware.txt
+│       │   │   ├── filters.txt
+│       │   │   ├── resource-abuse.txt
+│       │   │   └── unbreak.txt
+│       │   └── update-lists.js
+│       ├── examples
+│       │   ├── deserialization.rs
+│       │   ├── example.rs
+│       │   ├── generate-dat.rs
+│       │   └── use-dat.rs
+│       ├── fuzz
+│       │   ├── Cargo.toml
+│       │   ├── fuzz_targets
+│       │   │   ├── parse_filter_hosts.rs
+│       │   │   ├── parse_filter.rs
+│       │   │   └── parse_request.rs
+│       │   ├── .gitignore
+│       │   └── README.md
+│       ├── .gitattributes
+│       ├── .github
+│       │   ├── CODEOWNERS
+│       │   ├── ISSUE_TEMPLATE
+│       │   │   ├── issue.md
+│       │   │   └── issues.md
+│       │   ├── renovate.json
+│       │   ├── scripts
+│       │   │   ├── build-perf-report.py
+│       │   │   ├── run-benchmarks.sh
+│       │   │   ├── run-perf-benchmarks.sh
+│       │   │   └── run-perf-profile.sh
+│       │   └── workflows
+│       │       ├── ci.yml
+│       │       ├── fuzz-all.sh
+│       │       ├── perf-ci.yml
+│       │       ├── perf-report.yml
+│       │       ├── sanity.yml
+│       │       └── semver-checks.yml
+│       ├── .gitignore
+│       ├── js
+│       │   ├── Cargo.toml
+│       │   ├── example.mjs
+│       │   ├── index.js
+│       │   ├── src
+│       │   │   └── lib.rs
+│       │   └── test
+│       │       └── bindings.test.mjs
+│       ├── LICENSE
+│       ├── .npmignore
+│       ├── package.json
+│       ├── README.md
+│       ├── rustfmt.toml
+│       ├── rust-toolchain.toml
+│       ├── SECURITY.md
+│       ├── src
+│       │   ├── blocker.rs
+│       │   ├── content_blocking.rs
+│       │   ├── cosmetic_filter_cache_builder.rs
+│       │   ├── cosmetic_filter_cache.rs
+│       │   ├── cosmetic_filter_utils.rs
+│       │   ├── data_format
+│       │   │   └── mod.rs
+│       │   ├── engine.rs
+│       │   ├── filters
+│       │   │   ├── abstract_network.rs
+│       │   │   ├── cosmetic.rs
+│       │   │   ├── fb_builder.rs
+│       │   │   ├── fb_network_builder.rs
+│       │   │   ├── fb_network.rs
+│       │   │   ├── filter_data_context.rs
+│       │   │   ├── mod.rs
+│       │   │   ├── network_matchers.rs
+│       │   │   ├── network.rs
+│       │   │   └── token_selector.rs
+│       │   ├── flatbuffers
+│       │   │   ├── containers
+│       │   │   │   ├── fb_index.rs
+│       │   │   │   ├── flat_map.rs
+│       │   │   │   ├── flat_multimap.rs
+│       │   │   │   ├── flat_serialize.rs
+│       │   │   │   ├── flat_set.rs
+│       │   │   │   ├── hash_index.rs
+│       │   │   │   ├── hash_map.rs
+│       │   │   │   ├── hash_set.rs
+│       │   │   │   ├── mod.rs
+│       │   │   │   └── sorted_index.rs
+│       │   │   ├── fb_network_filter.fbs
+│       │   │   ├── fb_network_filter_generated.rs
+│       │   │   ├── mod.rs
+│       │   │   └── unsafe_tools.rs
+│       │   ├── lib.rs
+│       │   ├── lists.rs
+│       │   ├── network_filter_list.rs
+│       │   ├── optimizer.rs
+│       │   ├── regex_manager.rs
+│       │   ├── request.rs
+│       │   ├── resources
+│       │   │   ├── mod.rs
+│       │   │   ├── resource_assembler.rs
+│       │   │   └── resource_storage.rs
+│       │   ├── sourcemap.rs
+│       │   ├── url_parser
+│       │   │   ├── mod.rs
+│       │   │   └── parser.rs
+│       │   └── utils.rs
+│       └── tests
+│           ├── legacy_harness.rs
+│           ├── live.rs
+│           ├── matching.rs
+│           ├── simple_use.rs
+│           ├── test_utils.rs
+│           ├── ublock-coverage.rs
+│           └── unit
+│               ├── blocker.rs
+│               ├── content_blocking.rs
+│               ├── cosmetic_filter_cache.rs
+│               ├── engine.rs
+│               ├── filters
+│               │   ├── abstract_network.rs
+│               │   ├── cosmetic.rs
+│               │   ├── network_matchers.rs
+│               │   ├── network.rs
+│               │   └── token_selector.rs
+│               ├── flatbuffers
+│               │   ├── containers
+│               │   │   ├── flat_map.rs
+│               │   │   ├── flat_multimap.rs
+│               │   │   ├── flat_set.rs
+│               │   │   ├── hash_map.rs
+│               │   │   ├── hash_set.rs
+│               │   │   ├── test_containers.fbs
+│               │   │   └── test_containers_generated.rs
+│               │   └── mod.rs
+│               ├── lists.rs
+│               ├── network_filter_list.rs
+│               ├── optimizer.rs
+│               ├── regex_manager.rs
+│               ├── request.rs
+│               ├── resources
+│               │   ├── resource_assembler.rs
+│               │   └── resource_storage.rs
+│               └── utils.rs
+├── .github
+│   └── workflows
+│       └── build-apk.yml
+├── gradle
+│   ├── libs.versions.toml
+│   └── wrapper
+│       ├── gradle-wrapper.jar
+│       └── gradle-wrapper.properties
+├── gradle.properties
+├── gradlew
+├── gradlew.bat
+├── LICENSE
+├── metadata.json
+├── patches
+│   └── adblock-rust.patch
+├── public
+│   └── assets
+│       └── aistudio
+│           ├── Screenshot_20261202_091954_497c77bc.jpg
+│           ├── Screenshot_20261202_104708_9a2a3ea1.jpg
+│           ├── Screenshot_20261202_104713_31fbbb0e.jpg
+│           ├── Screenshot_20261202_104756_2136f606.jpg
+│           └── Screenshot_20261202_111227_7e08ab51.jpg
+├── README.md
+├── rust_engine
+│   ├── Cargo.toml
+│   └── src
+│       └── lib.rs
+├── scripts
+│   ├── generate_release_notes.py
+│   ├── notify_upstream_update.py
+│   ├── setup.sh
+│   ├── sync_upstream.sh
+│   └── update_filter_lists.sh
+├── SECURITY.md
+├── settings.gradle.kts
+└── structure.txt
+
+152 directories, 862 files

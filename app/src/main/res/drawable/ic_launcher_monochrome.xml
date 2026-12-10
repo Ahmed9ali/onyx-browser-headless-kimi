@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Center core dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 54 46 A 8 8 0 1 0 54 62 A 8 8 0 1 0 54 46 Z" />
+
+    <!-- Middle concentric arc (180° sweep on right) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 54 30 A 24 24 0 0 1 54 78 L 54 70 A 16 16 0 0 0 54 38 Z" />
+
+    <!-- Outer concentric arc (270° sweep around left and bottom) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 54 14 A 40 40 0 1 0 94 54 L 86 54 A 32 32 0 1 1 54 22 Z" />
+</vector>

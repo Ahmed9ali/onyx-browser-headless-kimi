@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onyx Primary & Accents (Dark Mode: Orange #FF5C38) -->
+    <color name="primary">#FF5C38</color>
+    <color name="primary_variant">#E04A27</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="secondary">#FF5C38</color>
+    <color name="on_secondary">#FFFFFF</color>
+
+    <!-- Search Widget Colors (Dark Theme - Chrome / Pixel Stadium Pill) -->
+    <color name="widget_background">#303134</color>
+    <color name="widget_stroke">#3C4043</color>
+    <color name="widget_text">#9AA0A6</color>
+    <color name="widget_icon">#E8EAED</color>
+    <color name="widget_container_bg">#303134</color>
+    <color name="widget_container_stroke">#3C4043</color>
+    <color name="widget_surface_bg">#303134</color>
+    <color name="widget_surface_stroke">#3C4043</color>
+    <color name="widget_badge_bg">#303134</color>
+    <color name="widget_badge_stroke">#3C4043</color>
+    <color name="widget_ripple">#33FFFFFF</color>
+
+    <!-- Tab Switcher (Dark Theme: Quetta-inspired Theme) -->
+    <color name="tab_switcher_bg">#131314</color>
+    <color name="tab_switcher_accent">#FF5C38</color>
+    <color name="tab_pill_container_bg">#202022</color>
+    <color name="tab_pill_stroke">#2E3033</color>
+    <color name="tab_card_bg">#1D1E20</color>
+    <color name="tab_card_stroke">#2C2D30</color>
+    <color name="tab_card_header_bg">#252628</color>
+    <color name="tab_text_primary">#E8EAED</color>
+    <!-- Homepage & Box-Type Colors matching Quetta reference design (#1C1C1E & #333439) -->
+    <color name="homepage_bg">#1C1C1E</color>
+    <color name="top_bar_box_color">#333439</color>
+    <color name="top_bar_box_stroke">#45474F</color>
+    <color name="shortcut_tile_bg">#333439</color>
+    <color name="popup_menu_stroke">#2E3033</color>
+
+    <!-- Dialog Prompts & Action Button Colors -->
+    <color name="dialog_clear_data_bg">#282A2D</color>
+    <color name="dialog_close_all_tabs_bg">#282A2D</color>
+    <color name="dialog_search_engine_bg">#282A2D</color>
+    <color name="btn_cancel_bg">#35363A</color>
+    <color name="btn_clear_bg">#FF5C38</color>
+    <color name="btn_apply_text">#1C1C1E</color>
+    <color name="google_blue">#8AB4F8</color>
+    <color name="green_success">#81C995</color>
+    <color name="red_danger">#F28B82</color>
+    <color name="warning_banner_bg">#20F28B82</color>
+    <color name="warning_banner_stroke">#40F28B82</color>
+    <color name="warning_banner_title">#F28B82</color>
+
+    <!-- Settings Screen (#161616 matte charcoal canvas & #202020 card containers) -->
+    <color name="settings_canvas_bg">#161616</color>
+    <color name="settings_card_bg">#202020</color>
+    <color name="settings_card_stroke">#2C2C2C</color>
+    <!-- Settings text colors — dark mode -->
+    <color name="settings_title_text">#FFFFFFFF</color>
+    <color name="settings_subtitle_text">#9AA0A6</color>
+    <color name="address_bar_tile_selected_bg">#2C2D30</color>
+    <color name="address_bar_tile_unselected_bg">#1D1E20</color>
+    <color name="address_bar_tile_unselected_stroke">#28292C</color>
+
+    <!-- History Screen Colors — Dark mode -->
+    <color name="history_icon_placeholder_bg">#2C2D30</color>
+    <color name="history_icon_placeholder_tint">#E8EAED</color>
+    <color name="home_card_bg">#CC24262B</color>
+    <color name="home_shortcut_circle_bg">#3A3C42</color>
+    <color name="home_stat_orange">#FF7654</color>
+    <color name="home_stat_blue">#A0A5EF</color>
+    <color name="home_wallpaper_start">#070B1A</color>
+    <color name="home_wallpaper_center">#10204A</color>
+    <color name="home_wallpaper_end">#0B1226</color>
+</resources>
+

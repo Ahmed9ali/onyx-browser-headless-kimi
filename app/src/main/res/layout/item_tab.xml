@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardTab"
+    android:layout_width="match_parent"
+    android:layout_height="225dp"
+    android:layout_margin="6dp"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/tab_card_bg"
+    app:cardCornerRadius="18dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/tab_card_stroke"
+    app:strokeWidth="1.5dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- Header: favicon + title + close -->
+        <LinearLayout
+            android:id="@+id/tabHeader"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:background="@color/tab_card_header_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/ivTabFavicon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="Tab Favicon"
+                app:srcCompat="@drawable/ic_web"
+                app:tint="?attr/colorControlNormal" />
+
+            <TextView
+                android:id="@+id/tvTabTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/tab_text_primary"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
+                tools:text="Google — Search" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/btnTabClose"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close_tab"
+                android:padding="7dp"
+                app:srcCompat="@drawable/ic_close"
+                app:tint="@color/tab_close_icon" />
+        </LinearLayout>
+
+        <!-- Preview area: snapshot or fallback -->
+        <FrameLayout
+            android:id="@+id/previewContainer"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@color/tab_card_bg"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tabHeader">
+
+            <!-- Actual page snapshot (shown if available) -->
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/ivTabSnapshot"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <!-- Fallback: centered icon + domain text -->
+            <LinearLayout
+                android:id="@+id/fallbackPreview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/ivCenterIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:alpha="0.3"
+                    app:srcCompat="@drawable/ic_app_emblem"
+                    app:tint="@color/tab_close_icon" />
+
+                <TextView
+                    android:id="@+id/tvTabDomain"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:alpha="0.6"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp"
+                    tools:text="google.com" />
+            </LinearLayout>
+        </FrameLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</com.google.android.material.card.MaterialCardView>

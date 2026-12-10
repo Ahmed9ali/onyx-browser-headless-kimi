@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="60dp"
+    android:viewportWidth="200"
+    android:viewportHeight="60">
+
+    <!-- Official Onyx Emblem (Functioning as iconic brand symbol & 'O' in ONYX) -->
+    <!-- Center Core Dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 50 26.4 A 3.6 3.6 0 1 0 50 33.6 A 3.6 3.6 0 1 0 50 26.4 Z" />
+
+    <!-- Middle Concentric Arc (180° clockwise sweep on right) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 50 19.2 A 10.8 10.8 0 0 1 50 40.8 L 50 37.2 A 7.2 7.2 0 0 0 50 22.8 Z" />
+
+    <!-- Outer Concentric Arc (270° counter-clockwise sweep around left and bottom) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 50 12 A 18 18 0 1 0 68 30 L 64.4 30 A 14.4 14.4 0 1 1 50 15.6 Z" />
+
+    <!-- 'N' - Sleek dynamic diagonal cut -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 74 16 L 79 16 L 91 36 L 91 16 L 96 16 L 96 44 L 91 44 L 79 24 L 79 44 L 74 44 Z" />
+
+    <!-- 'Y' - Angular geometric fork -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 106 16 L 112 16 L 118 27 L 124 16 L 130 16 L 121 32 L 121 44 L 115 44 L 115 32 Z" />
+
+    <!-- 'X' - Sleek cyber crossing bars with center accent -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 140 16 L 146 16 L 153 27 L 160 16 L 166 16 L 156 30 L 166 44 L 160 44 L 153 33 L 146 44 L 140 44 L 150 30 Z" />
+</vector>

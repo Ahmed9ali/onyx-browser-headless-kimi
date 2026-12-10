@@ -1,0 +1,952 @@
+<resources>
+    <string name="app_name">Manta Browser</string>
+
+    <!-- Toolbar & Search -->
+    <string name="search">Search</string>
+    <string name="search_or_type_url">Search or type URL</string>
+    <string name="clear_search">Clear search</string>
+    <string name="voice_search">Voice search</string>
+    <string name="home">Home</string>
+    <string name="switch_search_engine">Switch search engine</string>
+    <string name="tabs">Tabs</string>
+    <string name="menu">Menu</string>
+
+    <!-- Homepage -->
+    <string name="tagline_fast_and_private">Fast and Private</string>
+    <string name="shortcuts">Shortcuts</string>
+    <string name="incognito">Incognito</string>
+    <string name="history">History</string>
+    <string name="downloads">Downloads</string>
+    <string name="download">Download</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+    <string name="edit">Edit</string>
+    <string name="link_copied">Link copied to clipboard</string>
+
+    <!-- Tab Switcher -->
+    <string name="normal_tabs">Normal</string>
+    <string name="incognito_tabs">Incognito</string>
+    <string name="new_tab">New Tab</string>
+    <string name="new_incognito_tab">New Incognito Tab</string>
+    <string name="close_all_tabs">Close All Tabs</string>
+    <string name="close_tab">Close tab</string>
+    <string name="close_other_tabs">Close other tabs</string>
+    <string name="duplicate_tab">Duplicate tab</string>
+    <string name="other_tabs_closed">Other tabs closed</string>
+    <string name="delete_browsing_history">Delete Browsing History</string>
+    <string name="confirm_clear_history">Clear all browsing history?</string>
+    <string name="confirm_close_all_tabs">Close all open tabs?</string>
+    <string name="close_all_tabs_title">Close all tabs?</string>
+    <string name="close_all_incognito_tabs_title">Close all incognito tabs?</string>
+    <string name="close_all_tabs_desc">Are you sure you want to close all %1$d open tabs? Any unsaved form data or active web pages will be closed.</string>
+    <string name="close_all_incognito_tabs_desc">Are you sure you want to close all %1$d incognito tabs? Your incognito browsing session will be cleared.</string>
+    <string name="close_single_tab_desc">Are you sure you want to close this tab?</string>
+    <string name="tabs_to_be_closed_count">%1$d tabs will be closed</string>
+    <string name="single_tab_to_be_closed_count">1 tab will be closed</string>
+    <string name="close_all_action">Close All</string>
+    <string name="no_tabs_to_close">No open tabs to close</string>
+    <string name="cancel">Cancel</string>
+    <string name="clear">Clear</string>
+    <string name="close">Close</string>
+
+    <!-- Menu -->
+    <string name="set_as_default_browser">Set as Default Browser</string>
+    <string name="set_default_desc">Browse faster with built-in native adblocking</string>
+    <string name="desktop_site">Desktop Site</string>
+    <string name="find_in_page">Find in Page</string>
+    <string name="add_bookmark">Add to Bookmarks</string>
+    <string name="bookmark_menu_add">Add bookmark</string>
+    <string name="bookmark_menu_remove">Remove bookmark</string>
+    <string name="bookmark_menu_view">View bookmarks</string>
+    <string name="bookmark_added">Page bookmarked</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="settings">Settings</string>
+
+    <!-- Settings -->
+    <string name="pref_category_search">Search Engine</string>
+    <string name="pref_category_appearance">Appearance</string>
+    <string name="pref_category_adblock">Adblocker Settings</string>
+    <string name="pref_category_download">Download Settings</string>
+    <string name="pref_category_media">Media &amp; Playback</string>
+    <string name="background_play">Background Play</string>
+    <string name="background_play_desc">Keep audio and video streams playing when app is in background or screen is off</string>
+    <string name="picture_in_picture">Picture-in-Picture (PiP)</string>
+    <string name="picture_in_picture_desc">Automatically display video in a floating window over other apps</string>
+    <string name="display_over_apps">Display over other apps</string>
+    <string name="display_over_apps_desc">System floating window &amp; Picture-in-Picture permissions</string>
+
+    <string name="theme_title">Theme</string>
+    <string name="theme_subtitle">Choose how Manta Browser looks to you</string>
+    <string name="theme_system">System Default</string>
+    <string name="theme_system_desc">Follow device dark mode settings</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_dark_desc">Google Dark mode for low light</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_light_desc">Clean, bright display for daytime</string>
+    <string name="address_bar_customization">Address Bar Customization</string>
+    <string name="address_bar_customization_desc">Buttons, actions, and toolbar controls</string>
+    <string name="address_bar_position_category">Address Bar position</string>
+    <string name="address_bar_position_top">Top</string>
+    <string name="address_bar_position_bottom">Bottom</string>
+    <string name="toolbar_buttons_category">TOOLBAR BUTTONS</string>
+    <string name="toolbar_behavior_category">TOOLBAR BEHAVIOR</string>
+    <string name="replace_home_with_refresh">Replace Home with Refresh button</string>
+    <string name="replace_home_with_refresh_desc">Show a reload button instead of the home button in the address bar</string>
+    <string name="refresh">Refresh</string>
+
+    <!-- Accent Color Options -->
+    <string name="accent_color_title">Accent color</string>
+    <string name="accent_color_subtitle">Highlights, active tabs, buttons &amp; badges</string>
+    <string name="accent_crimson">Crimson</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_cyan">Cyan</string>
+    <string name="accent_slate">Slate</string>
+    <string name="accent_custom">Custom</string>
+    <string name="accent_custom_hex">Custom Hex Code</string>
+    <string name="accent_hex_hint">e.g. 2F80ED</string>
+    <string name="accent_apply">Apply</string>
+    <string name="accent_invalid_hex">Invalid 6-digit hex code</string>
+    <string name="done">Done</string>
+
+    <string name="adblock_master_toggle">Enable Ad &amp; Tracker Blocking</string>
+    <string name="adblock_master_desc">Block ads, malicious trackers, and unwanted scripts</string>
+    <string name="cosmetic_filtering_toggle">Cosmetic Element Hiding</string>
+    <string name="cosmetic_filtering_desc">Inject element-hiding CSS to collapse empty ad placeholders</string>
+    <string name="blocked_requests_counter">Blocked requests: %d</string>
+    <string name="update_filters">Update Filter Rules</string>
+    <string name="update_filters_desc">Download the latest EasyList and AdGuard rule definitions</string>
+    <string name="filters_updated_success">Filter rules updated successfully!</string>
+    <string name="filters_update_failed">Failed to update filter rules. Check connection.</string>
+
+    <string name="ask_before_download">Ask before download</string>
+    <string name="ask_before_download_desc">Show routing dialog to choose internal or external downloader</string>
+
+    <!-- Download Prompt Dialog -->
+    <string name="download_prompt_title">Download File</string>
+    <string name="download_button">Download</string>
+    <string name="external_downloader_button">External Downloader</string>
+    <string name="file_size_unknown">Size unknown</string>
+
+    <!-- History & Bookmarks -->
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_section_title">History</string>
+    <string name="search_history">Search history…</string>
+    <string name="no_history">No browsing history yet</string>
+    <string name="no_bookmarks">No bookmarks saved yet</string>
+    <string name="no_downloads">No downloads yet</string>
+    <string name="clear_browsing_data">Clear Browsing Data</string>
+    <string name="delete_browsing_data">Delete browsing data</string>
+    <string name="time_range_last_15_mins">Last 15 minutes</string>
+    <string name="time_range_last_hour">Last hour</string>
+    <string name="time_range_last_24_hours">Last 24 hours</string>
+    <string name="time_range_last_7_days">Last 7 days</string>
+    <string name="time_range_last_4_weeks">Last 4 weeks</string>
+    <string name="time_range_all_time">All time</string>
+    <string name="browsing_history_preview">Browsing history: %1$d sites%2$s</string>
+    <string name="open_tabs_preview">Open tabs: %1$d tabs%2$s</string>
+    <string name="cookies_cache_warning">Cookies, cache, and other site data will be cleared for this period.</string>
+    <string name="clear_data">Clear Data</string>
+    <string name="browsing_data_cleared">Browsing data cleared</string>
+    <string name="clear_data_tabs">Open tabs</string>
+    <string name="clear_data_history">Browsing history</string>
+    <string name="clear_data_cookies">Cookies and site data</string>
+    <string name="clear_data_cookies_desc">Signs you out of most sites</string>
+    <string name="clear_data_cache">Cached images and files</string>
+    <string name="clear_data_cache_desc">Frees up storage and memory</string>
+    <string name="clear_on_exit_disabled">Disabled</string>
+    <string name="clear_on_exit_none_selected">None selected</string>
+    <string name="clear_on_exit_sheet_title">Clear Data on Exit</string>
+    <string name="clear_on_exit_sheet_desc">Choose what data to automatically remove when exiting or closing the browser</string>
+    <string name="clear_on_exit_master_label">Enable Clear Data on Exit</string>
+    <string name="clear_on_exit_tabs_desc">Closes open tabs and removes saved tab states</string>
+    <string name="clear_on_exit_history_desc">Removes all records of visited websites</string>
+    <string name="clear_on_exit_cookies_desc">Signs you out of websites and clears stored site data</string>
+    <string name="clear_on_exit_cache_desc">Clears cached web files and frees local storage</string>
+
+    <!-- Webpage Menu & Toolset -->
+    <string name="translate_to">Translate to %s</string>
+    <string name="translate_original">Original</string>
+    <string name="translate_translated">Translated</string>
+    <string name="translating">Translating…</string>
+    <string name="translation_failed">Translation failed</string>
+    <string name="select_translation_language">Select Translation Language</string>
+    <string name="add_to_home_screen">Add to Home screen</string>
+    <string name="added_to_home_screen">Added to Home screen</string>
+    <string name="developer_tools">Developer tools</string>
+    <string name="developer_tools_subtitle">Inspect elements, console, network</string>
+    <string name="site_protection_title">Site Protection</string>
+    <string name="protection_for_site">Protection for %s</string>
+    <string name="protection_active">Protection Active</string>
+    <string name="protection_paused">Protection Paused</string>
+    <string name="disable_adblock_for_this_site">Disable adblocker for this site only</string>
+    <string name="disable_adblock_desc">Allow ads, trackers, and unblock network requests on this domain</string>
+    <string name="site_shield_settings_button">Global Adblocker Settings</string>
+
+    <!-- Brave-style Shields Panel -->
+    <string name="shields_up">Shields UP</string>
+    <string name="shields_up_desc">Blocking ads, trackers, and other threats</string>
+    <string name="shields_down">Shields DOWN</string>
+    <string name="shields_down_desc">Protection paused for this site</string>
+    <string name="trackers_blocked_label">TRACKERS &amp; ADS BLOCKED</string>
+    <string name="blocked_all_time">all time</string>
+    <string name="blocked_on_this_page">on this page</string>
+    <string name="blocking_level_title">Ad &amp; Tracker Blocking</string>
+    <string name="blocking_level_desc">Standard blocks 3rd-party · Aggressive blocks all</string>
+    <string name="blocking_standard">Standard</string>
+    <string name="blocking_aggressive">Aggressive</string>
+    <string name="fingerprint_protection_title">Fingerprint Protection</string>
+    <string name="fingerprint_protection_desc">Randomise browser APIs to prevent cross-site tracking</string>
+    <string name="https_upgrade_title">Upgrade Connections to HTTPS</string>
+    <string name="https_upgrade_desc">Auto-upgrade insecure http:// links to https://</string>
+    <string name="script_blocking_title">Block Scripts</string>
+    <string name="script_blocking_desc">Block JavaScript on this site (may break pages)</string>
+
+    <!-- Page Info & Site Permissions -->
+    <string name="connection_secure">Connection is secure</string>
+    <string name="connection_secure_desc">Your information (passwords, messages, or payment details) is private when sent to this site.</string>
+    <string name="connection_not_secure">Connection is not secure</string>
+    <string name="connection_not_secure_desc">You should not enter sensitive information on this site because it could be intercepted.</string>
+    <string name="site_permissions_header">Permissions</string>
+    <string name="permission_camera">Camera</string>
+    <string name="permission_microphone">Microphone</string>
+    <string name="permission_location">Location</string>
+    <string name="permission_allowed">Allowed</string>
+    <string name="permission_blocked">Blocked</string>
+    <string name="permission_ask">Ask every time</string>
+    <string name="permission_reset">Reset</string>
+    <string name="permission_reset_done">Permissions reset for %s</string>
+    <string name="site_data_header">Cookies &amp; site data</string>
+    <string name="site_data_desc">Data stored on your device</string>
+    <string name="clear_site_data">Clear data</string>
+    <string name="clear_site_data_dialog_title">Clear data for %s?</string>
+    <string name="clear_site_data_dialog_message">This will sign you out and delete cookies and local storage stored by this site.</string>
+    <string name="clear_site_data_done">Cleared cookies and data for %s</string>
+    <string name="site_settings_title">Site Settings</string>
+    <string name="site_settings_desc">Camera, microphone, location, and stored data</string>
+    <string name="all_sites_title">All sites</string>
+    <string name="all_sites_desc">Manage permissions and data across all sites</string>
+    <string name="camera_settings_title">Camera</string>
+    <string name="mic_settings_title">Microphone</string>
+    <string name="location_settings_title">Location</string>
+    <string name="ask_before_accessing">Ask before accessing (recommended)</string>
+    <string name="blocked_globally">Blocked</string>
+    <string name="allowed_sites_header">Allowed</string>
+    <string name="blocked_sites_header">Blocked</string>
+    <string name="no_sites_configured">No sites configured</string>
+
+    <!-- Settings: new rows -->
+    <string name="pref_blocking_level_title">Blocking Level</string>
+    <string name="pref_blocking_level_desc">Standard (3rd-party) or Aggressive (all ads)</string>
+    <string name="pref_fingerprint_title">Fingerprint Protection</string>
+    <string name="pref_fingerprint_desc">Randomise Canvas, WebGL and other fingerprint APIs</string>
+    <string name="pref_https_upgrade_title">Upgrade to HTTPS</string>
+    <string name="pref_https_upgrade_desc">Automatically upgrade HTTP connections to HTTPS</string>
+    <string name="find_in_page_hint">Find in page…</string>
+    <string name="no_matches">0/0</string>
+    <string name="matches_count">%1$d/%2$d</string>
+
+    <!-- Homepage Shortcuts -->
+    <string name="add_shortcut">Add Shortcut</string>
+    <string name="edit_shortcut">Edit Shortcut</string>
+    <string name="delete_shortcut">Delete Shortcut</string>
+    <string name="manage_shortcuts">Manage Shortcuts</string>
+    <string name="shortcut_title">Title</string>
+    <string name="shortcut_url">URL</string>
+    <string name="shortcut_title_hint">e.g. YouTube</string>
+    <string name="shortcut_url_hint">e.g. https://youtube.com</string>
+    <string name="shortcut_added">Shortcut added</string>
+    <string name="shortcut_updated">Shortcut updated</string>
+    <string name="shortcut_deleted">Shortcut deleted</string>
+    <string name="save">Save</string>
+    <string name="save_this_page">Save this page</string>
+    <string name="save_page_dialog_title">Save this page</string>
+    <string name="save_as_original">Save as original</string>
+    <string name="save_as_web_archive">Save as Web Archive (.mht)</string>
+    <string name="save_as_pdf">Save as PDF (.pdf)</string>
+    <string name="print_system_option">Print / System Print…</string>
+    <string name="generating_pdf">Generating PDF…</string>
+    <string name="saving_web_archive">Saving Web Archive…</string>
+    <string name="saving_original_page">Saving original page…</string>
+    <string name="add">Add</string>
+    <string name="open_in_new_tab">Open in new tab</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="shortcut_already_exists">Already in shortcuts</string>
+    <string name="shortcut_url_empty_error">URL cannot be empty</string>
+    <string name="shortcut_url_invalid_error">Invalid URL</string>
+    <string name="suggested">SUGGESTED</string>
+    <string name="add_custom">ADD CUSTOM</string>
+    <string name="my_shortcuts">MY SHORTCUTS</string>
+
+    <!-- Manta Downloader -->
+    <string name="onyx_downloader_title">Manta Downloader</string>
+    <string name="file_details">File Details</string>
+    <string name="website_details">Website Details</string>
+    <string name="forwarding_cookies_headers">Session cookies &amp; headers forwarded</string>
+    <string name="no_external_downloader_found">No External Downloader Found</string>
+    <string name="no_external_downloader_message">No external download manager (1DM, ADM, or FDM) was detected on your device. You can install one from the Play Store or use Manta Downloader.</string>
+    <string name="select_external_downloader">Select Downloader</string>
+    <string name="select_downloader_subtitle">Choose an app to download this file</string>
+    <string name="get_from_play_store">Open Play Store</string>
+    <string name="use_default_downloader">Use Manta Downloader</string>
+    <string name="url_copied">URL copied to clipboard</string>
+    <string name="back">Back</string>
+    <string name="copy_url">Copy URL</string>
+
+    <!-- Incognito Mode Indicator -->
+    <string name="incognito_mode">Incognito</string>
+    <string name="incognito_privacy_desc">Pages you view in incognito tabs won\'t be saved in your browsing history or cookies.</string>
+    <string name="search_privately">Search or type URL</string>
+
+    <!-- Adjust Quick Actions -->
+    <string name="adjust_quick_actions">Adjust Action Buttons</string>
+    <string name="adjust_quick_actions_hint">Drag buttons on homepage or use arrows below to customize button positions.</string>
+    <string name="reset_order">Reset Default</string>
+
+    <!-- Shields Activity -->
+    <string name="shields_title">Shields &amp; Privacy</string>
+    <string name="section_trackers_ads">Trackers &amp; Ads</string>
+    <string name="section_connections">Connections</string>
+    <string name="section_scripts">Scripts</string>
+    <string name="section_cookies">Cookies</string>
+    <string name="section_fingerprinting">Fingerprinting</string>
+    <string name="section_content_filtering">Content Filtering</string>
+    <string name="section_element_blocking">Element Blocking</string>
+    <string name="section_social_media">Social Media</string>
+    <string name="section_links">Links</string>
+    <string name="section_secure_dns">Secure DNS</string>
+    <string name="section_privacy">Privacy</string>
+
+    <!-- AMP Redirect -->
+    <string name="amp_redirect_title">Auto-redirect AMP pages</string>
+    <string name="amp_redirect_desc">Automatically redirect Google AMP pages to the original article</string>
+
+    <!-- Tracking URL Redirect -->
+    <string name="tracking_url_redirect_title">Auto-redirect tracking URLs</string>
+    <string name="tracking_url_redirect_desc">Strip UTM, fbclid, gclid and other tracking parameters from URLs</string>
+
+    <!-- HTTPS Upgrade -->
+    <string name="https_mode_title">Upgrade connections to HTTPS</string>
+    <string name="https_mode_disabled">Disabled</string>
+    <string name="https_mode_when_possible">When possible (default)</string>
+    <string name="https_mode_strict">Strict (block if HTTPS unavailable)</string>
+
+    <!-- Global Script Blocking -->
+    <string name="block_scripts_title">Block Scripts</string>
+    <string name="block_scripts_desc">Block all JavaScript globally (may break most pages)</string>
+
+    <!-- Cookies -->
+    <string name="cookie_blocking_title">Cookie Blocking</string>
+    <string name="cookie_allow_all">Allow all cookies</string>
+    <string name="cookie_block_third_party">Block third-party cookies</string>
+    <string name="cookie_block_all">Block all cookies</string>
+    <string name="cookie_autoclear_title">Clear cookies on tab close</string>
+    <string name="cookie_autoclear_desc">Erase site cookies and local storage when a tab is closed</string>
+
+    <!-- Fingerprinting -->
+    <string name="fingerprint_lang_title">Prevent fingerprinting via language</string>
+    <string name="fingerprint_lang_desc">Report generic en-US language to prevent language-based fingerprinting</string>
+
+    <!-- Content Filtering -->
+    <string name="custom_rules_title">Custom Filter Rules</string>
+    <string name="custom_rules_desc">Add your own Adblock/uBlock rules (one per line)</string>
+    <string name="filter_lists_title">Ad Blocker Filter Lists</string>
+    <string name="filter_lists_desc">Choose which Brave/community filter lists to enable</string>
+    <string name="custom_rules_hint">e.g. ##.ad-banner\n||example.com^</string>
+
+    <!-- Element Blocking -->
+    <string name="element_blocking_private_title">Allow element blocking in private windows</string>
+    <string name="element_blocking_private_desc">Apply ad and tracker blocking in incognito tabs</string>
+
+    <!-- Social Media -->
+    <string name="social_media_blocking_title">Social media blocking</string>
+    <string name="social_media_blocking_desc">Block social media trackers, pixels, and analytics</string>
+    <string name="allow_google_signin_title">Allow Google Sign-In prompts</string>
+    <string name="allow_google_signin_desc">Permit Google identity login buttons and One Tap prompts</string>
+    <string name="allow_fb_logins_title">Allow Facebook logins &amp; embedded posts</string>
+    <string name="allow_fb_logins_desc">Permit Facebook content for login buttons and post embeds</string>
+    <string name="allow_twitter_embeds_title">Allow Twitter embedded content</string>
+    <string name="allow_twitter_embeds_desc">Permit Twitter/X embedded tweets and timelines</string>
+    <string name="allow_linkedin_embeds_title">Allow LinkedIn embedded posts</string>
+    <string name="allow_linkedin_embeds_desc">Permit LinkedIn post and profile embeds</string>
+
+    <!-- Links -->
+    <string name="open_links_in_app_title">Allow links to open in app</string>
+    <string name="open_links_in_app_desc">Open links in native apps when available (e.g. YouTube, Maps)</string>
+
+    <!-- Secure DNS -->
+    <string name="secure_dns_title">Use Secure DNS</string>
+    <string name="secure_dns_desc">Route DNS lookups over HTTPS to prevent eavesdropping</string>
+    <string name="secure_dns_provider_title">DNS Provider</string>
+    <string name="dns_provider_cloudflare">Cloudflare (1.1.1.1)</string>
+    <string name="dns_provider_google">Google (8.8.8.8)</string>
+    <string name="dns_provider_nextdns">NextDNS</string>
+    <string name="dns_provider_quad9">Quad9 (9.9.9.9)</string>
+    <string name="dns_provider_adguard">AdGuard DNS</string>
+    <string name="dns_provider_custom">Custom URL</string>
+
+    <!-- App Banner -->
+    <string name="block_app_banner_title">Block switch-to-app notices</string>
+    <string name="block_app_banner_desc">Hide smart app banners that ask you to open native apps</string>
+    <string name="anti_adblock_detection_title">Adblocker Spoofing</string>
+    <string name="anti_adblock_detection_desc">Spoof ad responses with safe 200 OK stubs to bypass anti-adblock walls. Keep off for standard adblocking</string>
+
+    <!-- DNT -->
+    <string name="dnt_request_title">Send a Do Not Track request</string>
+    <string name="dnt_request_desc">Ask websites not to track you (not always honored)</string>
+
+    <!-- Block Element -->
+    <string name="pref_block_element_title">Block element in menu</string>
+    <string name="pref_block_element_desc">Show visual element blocker in the page menu</string>
+
+    <!-- Filter Lists -->
+    <string name="filter_easylist">EasyList</string>
+    <string name="filter_easyprivacy">EasyPrivacy</string>
+    <string name="filter_ublock_filters">uBlock Filters</string>
+    <string name="filter_brave_default">Brave Default Filters</string>
+    <string name="filter_fanboy_annoyance">Fanboy Annoyance List</string>
+    <string name="filter_adguard_base">AdGuard Base Filter</string>
+    <string name="filter_adguard_mobile">AdGuard Mobile Ads</string>
+    <string name="filter_peter_lowes">Peter Lowe\'s Ad and tracking server list</string>
+    <string name="filter_brave_social">Brave Social Media Filters</string>
+    <string name="filter_cookie_notices">Cookie Consent Notices</string>
+
+    <!-- Custom Search Engines -->
+    <string name="custom_search_engines">Custom Search Engines</string>
+    <string name="add_search_engine">Add Search Engine</string>
+    <string name="edit_search_engine">Edit Search Engine</string>
+    <string name="search_engine_name">Search engine name</string>
+    <string name="search_engine_keyword">Shortcut / Keyword</string>
+    <string name="search_engine_url">Search URL</string>
+    <string name="standard_search_engines">Standard Search Engines</string>
+
+    <!-- Autofill & Passkeys -->
+    <string name="autofill_and_passwords">Autofill &amp; Passwords</string>
+    <string name="google_password_manager">Google Password Manager</string>
+    <string name="autofill_forms_passwords">Autofill forms and passwords</string>
+    <string name="passkey_support">Passkey Support</string>
+
+    <!-- Content Filters Screen -->
+    <string name="content_filters_title">Content filters</string>
+    <string name="action_update_filters">Update filters</string>
+    <string name="search_filters_hint">Search filters…</string>
+    <string name="updating_filters">Updating filter lists…</string>
+    <string name="filters_updated">Content filters updated successfully (%1$d rules active)</string>
+    <string name="filter_auto_update_title">Auto-update filter lists</string>
+    <string name="filter_auto_update_desc">Automatically download and update filter lists every 24 hours</string>
+    <string name="filter_last_updated">Last updated: %1$s</string>
+    <string name="filter_category_all">All</string>
+    <string name="filter_category_core">Core</string>
+    <string name="filter_category_privacy">Privacy</string>
+    <string name="filter_category_annoyance">Annoyances</string>
+    <string name="filter_category_social">Social</string>
+    <string name="filter_category_regional">Regional</string>
+
+    <!-- Download Manager Picker Sheet -->
+    <string name="download_manager">Download Manager</string>
+    <string name="download_manager_subtitle">Choose how downloads are handled</string>
+    <string name="download_ask">Ask before download</string>
+    <string name="download_ask_desc">Show a dialog each time to choose internal or external downloader</string>
+    <string name="download_internal">Internal downloader</string>
+    <string name="download_internal_desc">Always use the built-in Manta Downloader</string>
+    <string name="download_external">External download manager</string>
+    <string name="download_external_desc">Always hand off downloads to a third-party app (1DM, ADM, FDM…)</string>
+
+    <!-- QR Scanner -->
+    <string name="qr_scan">Scan QR code</string>
+
+    <!-- About Screen -->
+    <string name="about_title">About</string>
+    <string name="about_category">About &amp; Support</string>
+    <string name="about_desc">Version info, system details &amp; developer contact</string>
+    <string name="about_app_name">Manta Browser</string>
+    <string name="about_app_desc">Fast, Private &amp; Modern Web Browser</string>
+    <string name="about_section_info">Application &amp; System</string>
+    <string name="about_section_support">Support &amp; Community</string>
+    <string name="about_app_version">App Version</string>
+    <string name="about_package_name">Package Name</string>
+    <string name="about_os_version">Operating System</string>
+    <string name="about_webview_version">WebView Engine</string>
+
+    <!-- In-App Update Checker -->
+    <string name="check_for_updates">Check for updates</string>
+    <string name="check_for_updates_desc">Check GitHub for the latest release</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="update_available">Update available</string>
+    <string name="update_available_title">New Version Available</string>
+    <string name="app_up_to_date">Manta Browser is up to date</string>
+    <string name="app_up_to_date_desc">Version %1$s is currently the newest version available.</string>
+    <string name="downloading_update">Downloading update…</string>
+    <string name="download_and_install">Download &amp; Install</string>
+    <string name="update_download_failed">Failed to download update: %1$s</string>
+    <string name="rate_limit_exceeded">GitHub API rate limit reached. Please try again later or visit GitHub directly.</string>
+    <string name="view_on_github">View on GitHub</string>
+    <string name="whats_new">What\'s New</string>
+    <string name="no_release_notes">No release notes provided.</string>
+    <string name="later">Later</string>
+    <string name="about_subtitle_default">Version, update checker, licenses</string>
+    <string name="update_available_snackbar_msg">Manta Browser %1$s is available</string>
+    <string name="update_available_subtitle">%1$s is ready to install</string>
+    <string name="update_available_about_desc">Update available (%1$s) • Tap to view</string>
+
+    <string name="about_contact_dev">Telegram Support</string>
+    <string name="about_contact_dev_desc">Chat via Telegram</string>
+    <string name="about_report_bug">Report Bug</string>
+    <string name="about_report_bug_desc">Open an issue on GitHub</string>
+    <string name="copied_to_clipboard">%1$s copied to clipboard</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_incognito_short">Incognito</string>
+    <string name="shortcut_incognito_long">New Incognito Tab</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search Web</string>
+    <string name="shortcut_qr_short">Scan QR</string>
+    <string name="shortcut_qr_long">Scan QR Code</string>
+
+    <!-- Accessibility -->
+    <string name="accessibility_category">Accessibility</string>
+    <string name="scroll_to_top_title">Scroll to Top Button</string>
+    <string name="scroll_to_top_desc">Show a floating button when scrolling down to instantly jump to the top</string>
+    <string name="auto_hide_toolbar_title">Auto-hide address bar</string>
+    <string name="auto_hide_toolbar_desc">Automatically hide toolbar when scrolling down to maximize screen space</string>
+
+    <string name="biometric_incognito_title">Biometric Incognito Protection</string>
+    <string name="biometric_incognito_desc">Require fingerprint/face unlock to view private tabs</string>
+
+    <!-- Search Widget -->
+    <string name="search_widget_title">Search Widget</string>
+    <string name="search_widget_desc">Search or type URL, voice search, and incognito mode</string>
+    <string name="add_search_widget">Add Search Widget</string>
+    <string name="add_search_widget_desc">Add sleek search bar to your home screen</string>
+    <string name="search_widget_pinned_success">Search widget added to home screen</string>
+    <string name="search_widget_pin_failed">Could not pin widget automatically</string>
+    <string name="search_widget_manual_add_guide">Touch &amp; hold an empty area on your home screen, tap Widgets, and add Manta Search Bar.</string>
+
+    <!-- APK Installation & Unknown Sources Permission -->
+    <string name="install_unknown_apps_title">Install unknown apps</string>
+    <string name="install_unknown_apps_desc">For your security, your phone currently isn\'t allowed to install unknown apps from this source. You can allow this in Settings.</string>
+    <string name="install_app_confirm_title">Install application</string>
+    <string name="install_app_confirm_desc">Do you want to install %1$s?</string>
+    <string name="install">Install</string>
+
+    <!-- Open in App Confirmation Prompt -->
+    <string name="open_in_app_prompt_title">Open in external app?</string>
+    <string name="open_in_specific_app_title">Open in %1$s?</string>
+    <string name="open_in_app_prompt_desc">This website wants to open an external application on your device.</string>
+    <string name="stay_in_onyx">Stay in Manta</string>
+    <string name="open_in_app_action">Open app</string>
+
+    <!-- Context Menu -->
+    <string name="open_in_incognito_tab">Open in incognito tab</string>
+    <string name="copy_link_address">Copy link address</string>
+    <string name="copy_link_text">Copy link text</string>
+    <string name="download_link">Download link</string>
+    <string name="share_link">Share link</string>
+    <string name="open_video_new_tab">Open video in new tab</string>
+    <string name="save_video">Save video</string>
+    <string name="copy_video_link">Copy video link</string>
+    <string name="share_video">Share video</string>
+
+    <!-- User-Agent Spoofer Manager -->
+    <string name="ua_spoofer_title">User-Agent Spoofer Manager</string>
+    <string name="ua_spoofer_desc">Spoof browser identity or type custom User-Agent</string>
+    <string name="custom_user_agent">Custom User-Agent</string>
+    <string name="custom_ua_desc">Type or paste any custom User-Agent string to send to web servers:</string>
+    <string name="apply_custom_ua">Apply Custom</string>
+
+    <!-- General Actions -->
+    <string name="delete">Delete</string>
+    <string name="update">Update</string>
+    <string name="paste_clipboard">Paste</string>
+    <string name="link_you_copied">Link you copied</string>
+    <string name="text_you_copied">Text you copied</string>
+    <string name="tap_to_search_copied">Tap to search or visit</string>
+    <string name="reveal_copied_content">Reveal copied content</string>
+    <string name="copy_link">Copy link</string>
+    <string name="copy_script">Copy script</string>
+    <string name="run_bookmarklet">Run on current page</string>
+    <string name="bookmarklet_badge">Bookmarklet (JavaScript)</string>
+    <string name="add_bookmark_title">Add Bookmark</string>
+    <string name="bookmarklet_hint_tip">Tip: Enter javascript:... to create a bookmarklet script</string>
+    <string name="search_bookmarks_hint">Search bookmarks…</string>
+    <string name="script_copied">JavaScript copied to clipboard</string>
+    <string name="running_bookmarklet">Running: %s</string>
+    <string name="no_active_page_for_bookmarklet">Open a webpage first to run bookmarklet</string>
+
+    <!-- Content Filters & Custom Filters -->
+    <string name="action_add_filter_via_url">+ Add filter via URL</string>
+    <string name="action_create_custom_filter">Create custom filters</string>
+    <string name="filter_auto_update_period_title">Auto-update period</string>
+    <string name="add_filter_url_title">Add Filter via URL</string>
+    <string name="add_filter_url_desc">Subscribe to an external filter list via URL</string>
+    <string name="create_custom_filter_title">Create Custom Filter</string>
+    <string name="create_custom_filter_desc">Write custom Adblock/uBlock rules</string>
+    <string name="edit_custom_filter_title">Edit Custom Filter</string>
+    <string name="filter_name_hint">Filter Name</string>
+    <string name="filter_url_hint">Filter URL (https://…)</string>
+    <string name="filter_rules_hint">Enter filter rules (one per line)…</string>
+    <string name="add_filter_action">Add Filter</string>
+    <string name="save_filter_action">Save Filter</string>
+    <string name="filter_name_required">Filter name cannot be empty</string>
+    <string name="filter_url_invalid">Please enter a valid HTTP/HTTPS URL</string>
+    <string name="filter_rules_required">Rules cannot be empty</string>
+    <string name="filter_added_success">Filter \'%1$s\' added and compiled</string>
+    <string name="filter_added_download_pending">Filter \'%1$s\' added; download will retry</string>
+    <string name="custom_filter_saved">Custom filter \'%1$s\' saved</string>
+    <string name="custom_filter_deleted">Filter \'%1$s\' deleted</string>
+    <string name="delete_custom_filter_title">Delete Custom Filter</string>
+    <string name="delete_custom_filter_confirm">Are you sure you want to delete \'%1$s\'?</string>
+    <string name="filter_badge_custom">CUSTOM</string>
+
+    <!-- Incognito Tabs Notification -->
+    <string name="incognito_tabs_notification_title">Incognito tabs</string>
+    <string name="close_all_incognito_tabs">Close all incognito tabs</string>
+    <string name="incognito_tabs_open_single">1 incognito tab open</string>
+    <string name="incognito_tabs_open_multi">%1$d incognito tabs open</string>
+    <string name="all_incognito_tabs_closed">All incognito tabs closed</string>
+
+    <!-- Tab Switcher Undo Toast -->
+    <string name="undo">Undo</string>
+    <string name="tab_closed_toast">Closed %s</string>
+    <string name="tabs_closed_toast">Closed %1$d tabs</string>
+    <string name="tab_archived_toast">Archived %s</string>
+    <string name="tabs_archived_toast">Archived %1$d idle tabs</string>
+    <string name="tab_restored_toast">Restored %s</string>
+    <string name="new_tab_group">New Tab Group</string>
+    <string name="edit_tab_group">Edit Tab Group</string>
+    <string name="move_to_group">Move to group</string>
+    <string name="remove_from_group">Remove from group</string>
+    <string name="archive_tab">Archive tab</string>
+    <string name="restore_tab">Restore tab</string>
+    <string name="restore_all_tabs">Restore all</string>
+    <string name="archived_tabs">Archived Tabs</string>
+    <string name="auto_archive_settings">Auto-archive settings</string>
+    <string name="ungroup_tabs">Ungroup tabs</string>
+    <string name="close_group">Close group</string>
+
+    <!-- Visual Element Blocker (Zapper) -->
+    <string name="block_element">Block element</string>
+    <string name="block_element_hint">Tap an element to block it</string>
+    <string name="element_blocked_toast">Element blocked and rule saved</string>
+    <string name="edit_bookmark">Edit Bookmark</string>
+    <string name="bookmark_name">Name</string>
+    <string name="bookmark_url">URL</string>
+    <string name="bookmark_saved">Bookmark saved</string>
+
+    <!-- Clear on exit, pull to refresh, and force dark mode -->
+    <string name="clear_on_exit_title">Clear data on exit</string>
+    <string name="clear_on_exit_desc">Clear open tabs, history, cache, cookies, and web storage when exiting the browser</string>
+    <string name="pull_to_refresh_title">Pull to refresh</string>
+    <string name="pull_to_refresh_desc">Swipe down from the top to refresh web pages</string>
+    <string name="force_dark_title">Force dark mode</string>
+    <string name="force_dark_desc">Automatically darken web contents when using dark theme</string>
+    <string name="accessibility_force_dark_mode_title">Force dark mode</string>
+    <string name="accessibility_force_dark_mode_desc">Automatically darken web contents when using dark theme</string>
+
+    <!-- Downloads search and categories -->
+    <string name="search_downloads_hint">Search downloads…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_apks">APKs</string>
+    <string name="filter_images">Images</string>
+    <string name="filter_videos">Videos</string>
+    <string name="filter_documents">Documents</string>
+
+    <!-- Extended Site Permission categories -->
+    <string name="permission_notifications">Notifications</string>
+    <string name="permission_javascript">JavaScript</string>
+    <string name="permission_popups">Pop-ups &amp; redirects</string>
+    <string name="permission_autoplay">Autoplay</string>
+    <string name="permission_images">Images</string>
+    <string name="permission_zoom">Zoom</string>
+    <string name="permission_mixed_content">Insecure content</string>
+    <string name="permission_google_signin">Google Sign-In</string>
+    <string name="permission_auto_shred">Forget on close</string>
+    <string name="permission_sensors">Motion sensors</string>
+    <string name="permission_clipboard">Clipboard</string>
+    <string name="permission_sound">Sound</string>
+    <string name="permission_auto_downloads">Automatic downloads</string>
+    <string name="permission_wake_lock">Screen wake lock</string>
+    <string name="permission_webrtc">WebRTC IP handling</string>
+
+    <string name="wake_lock_settings_title">Screen wake lock</string>
+    <string name="wake_lock_settings_desc">Sites allowed to prevent your screen from turning off</string>
+    <string name="webrtc_settings_title">WebRTC IP handling</string>
+    <string name="webrtc_settings_desc">Prevent local host IP address leaks during WebRTC peer connections</string>
+    <string name="webrtc_protection_title">WebRTC IP leak protection</string>
+    <string name="webrtc_protection_desc">Prevent local and public IP address leaks via WebRTC peer connections</string>
+
+    <string name="notifications_settings_title">Notifications</string>
+    <string name="notifications_settings_desc">Sites that send notifications in your browser</string>
+    <string name="javascript_settings_title">JavaScript</string>
+    <string name="javascript_settings_desc">JavaScript powers most modern websites</string>
+    <string name="popups_settings_title">Pop-ups &amp; redirects</string>
+    <string name="popups_settings_desc">Sites allowed to open new windows or tabs</string>
+    <string name="autoplay_settings_title">Autoplay</string>
+    <string name="autoplay_settings_desc">Sites that can autoplay audio or video</string>
+    <string name="images_settings_title">Images</string>
+    <string name="images_settings_desc">Sites allowed to show images</string>
+    <string name="zoom_settings_title">Zoom</string>
+    <string name="zoom_settings_desc">Allow sites to control or prevent pinch-to-zoom</string>
+    <string name="mixed_content_settings_title">Insecure content</string>
+    <string name="mixed_content_settings_desc">Sites allowed to load insecure (HTTP) resources on HTTPS pages</string>
+    <string name="google_signin_settings_title">Google Sign-In</string>
+    <string name="google_signin_settings_desc">Sites allowed to show Google Sign-In prompts</string>
+    <string name="auto_shred_settings_title">Clear data on tab close</string>
+    <string name="auto_shred_settings_desc">Sites that automatically delete cookies and data when closed</string>
+    <string name="forget_site_on_close">Forget this site when closed</string>
+    <string name="forget_site_on_close_desc">Clears cookies and site data whenever this site\'s tab is closed</string>
+    <string name="sensors_settings_title">Motion sensors</string>
+    <string name="sensors_settings_desc">Sites allowed to access motion and light sensors</string>
+    <string name="clipboard_settings_title">Clipboard</string>
+    <string name="clipboard_settings_desc">Sites allowed to read and write to your clipboard</string>
+    <string name="sound_settings_title">Sound</string>
+    <string name="sound_settings_desc">Sites allowed to play sound</string>
+    <string name="auto_downloads_settings_title">Automatic downloads</string>
+    <string name="auto_downloads_settings_desc">Sites allowed to download multiple files automatically</string>
+
+    <!-- Permission dialog redesign -->
+    <string name="perm_dialog_always_allow">Always allow</string>
+    <string name="perm_dialog_allow_once">Allow this time</string>
+    <string name="perm_dialog_block">Block</string>
+    <string name="perm_dialog_wants_access">%1$s wants to access your %2$s</string>
+    <string name="perm_notifications_desc">This site wants to send you browser notifications.</string>
+    <string name="perm_camera_desc">This site wants to access your camera.</string>
+    <string name="perm_mic_desc">This site wants to access your microphone.</string>
+    <string name="perm_location_desc">This site wants to know your precise location.</string>
+    <string name="perm_camera_mic_desc">This site wants to access your camera and microphone.</string>
+
+    <!-- Content sections -->
+    <string name="site_permissions_content_header">Content</string>
+    <string name="site_content_desc">JavaScript, images, pop-ups, autoplay, and zoom settings per site</string>
+
+    <!-- Global policy labels -->
+    <string name="policy_blocked_label">Blocked</string>
+    <string name="policy_allowed_label">Allowed</string>
+    <string name="policy_ask_label">Ask (default)</string>
+    <string name="no_exceptions_set">No site exceptions</string>
+
+    <!-- Advanced site settings -->
+    <string name="cookies_site_data_title">Cookies and site data</string>
+    <string name="cookies_site_data_desc">Control how sites store cookies and data</string>
+    <string name="desktop_site_settings_title">Desktop site</string>
+    <string name="desktop_site_settings_desc">Show the desktop version of websites</string>
+    <string name="protected_content_settings_title">Protected content</string>
+    <string name="protected_content_settings_desc">Allow sites to play protected (DRM) content</string>
+    <string name="add_site_exception">Add site exception</string>
+    <string name="add_site_exception_hint">Enter a site (e.g. example.com)</string>
+    <string name="site_permissions_for">Permissions for %s</string>
+    <string name="clear_site_data_for">Clear data for %s</string>
+    <string name="advanced_site_settings_header">Advanced</string>
+    <string name="cookies_all_allowed">All cookies allowed</string>
+    <string name="cookies_third_party_blocked">Third-party blocked</string>
+    <string name="cookies_all_blocked">All blocked</string>
+    <string name="desktop_site_enabled">Enabled</string>
+    <string name="desktop_site_disabled">Disabled</string>
+    <string name="protected_content_allow">Allow</string>
+    <string name="protected_content_block">Block</string>
+    <string name="single_site_settings_tag">SingleSiteSettingsSheet</string>
+    <string name="reset_site_permissions">Reset permissions</string>
+    <string name="default_permission">Default</string>
+    <string name="permission_default_label">Ask (default)</string>
+
+    <!-- Custom Blocked Elements strings -->
+    <string name="custom_blocked_elements_title">Custom Blocked Elements</string>
+    <string name="custom_blocked_elements_single">1 element blocked on this site</string>
+    <string name="custom_blocked_elements_plural">%d elements blocked on this site</string>
+    <string name="custom_blocked_elements_reset_done">Reset blocked elements on %s</string>
+
+    <!-- Certificate & Security Dialog strings -->
+    <string name="certificate_info_title">Security Details</string>
+    <string name="certificate_issued_to">Issued to</string>
+    <string name="certificate_issued_by">Issued by</string>
+    <string name="certificate_validity">Validity</string>
+    <string name="certificate_valid_from">Issued on: %s</string>
+    <string name="certificate_valid_to">Expires on: %s</string>
+    <string name="certificate_common_name">Common name (CN): %s</string>
+    <string name="certificate_organization">Organization (O): %s</string>
+    <string name="certificate_organizational_unit">Organizational unit (OU): %s</string>
+    <string name="certificate_secure_explanation">Your connection to this site is encrypted. Third parties on the network cannot see or tamper with your browsing activity, passwords, or personal data.</string>
+    <string name="certificate_insecure_explanation">Your connection to this site is unencrypted (HTTP). Anyone on the same network or Wi-Fi can monitor or modify the content of this page.</string>
+
+    <!-- Desktop Site toggle in Shields panel -->
+    <string name="desktop_site_toggle_title">Desktop site</string>
+    <string name="desktop_site_toggle_desc">Request the desktop version of this website</string>
+
+    <!-- Shields / Ad blocking per-site item in SingleSiteSettingsSheet -->
+    <string name="single_site_shields_title">Brave Shields</string>
+    <string name="single_site_blocking_level_title">Ad &amp; tracker blocking level</string>
+
+    <!-- Userscripts Manager -->
+    <string name="userscripts_title">UserScripts</string>
+    <string name="userscripts_desc">Custom userscripts &amp; extensions</string>
+    <string name="userscripts_count_format">%1$d of %2$d active</string>
+    <string name="userscripts_toolbar_title">UserScripts</string>
+    <string name="userscripts_toolbar_subtitle">Tampermonkey / Violentmonkey</string>
+    <string name="userscripts_disabled_scripts_blocked">Disabled (Block Scripts is ON)</string>
+    <string name="userscripts_blocked_banner_title">Block Scripts is active</string>
+    <string name="userscripts_blocked_banner_desc">All UserScripts are currently paused. Tap to manage Block Scripts in Shields.</string>
+    <string name="userscripts_empty_title">No scripts installed</string>
+    <string name="userscripts_empty_desc">Add custom userscripts to modify web pages, add features, or automate tasks.</string>
+    <string name="userscripts_add_script">Add script</string>
+    <string name="userscripts_update_scripts">Check for updates</string>
+    <string name="userscripts_option_new">New script</string>
+    <string name="userscripts_option_new_desc">Create a new script by yourself</string>
+    <string name="userscripts_option_import_url">Import from URL</string>
+    <string name="userscripts_option_import_url_desc">Install from GreasyFork, GitHub, or web link</string>
+    <string name="userscripts_option_import_file">Import from file</string>
+    <string name="userscripts_option_import_file_desc">Load script from phone storage (.user.js)</string>
+    <string name="userscripts_import_url_title">Import from URL</string>
+    <string name="userscripts_import_url_hint">https://example.com/script.user.js</string>
+    <string name="userscripts_import_url_btn">Install</string>
+    <string name="userscripts_installing">Downloading script…</string>
+    <string name="userscripts_installed_success">Installed \"%s\"</string>
+    <string name="userscripts_updated_count">Updated %1$d of %2$d script(s)</string>
+    <string name="userscripts_up_to_date">All scripts are up to date</string>
+    <string name="userscripts_no_sources">No update URLs found for installed scripts</string>
+    <string name="userscripts_editor_title_new">New Script</string>
+    <string name="userscripts_editor_title_edit">Edit Script</string>
+    <string name="userscripts_save">Save</string>
+    <string name="userscripts_delete">Delete</string>
+    <string name="userscripts_delete_dialog_title">Delete userscript?</string>
+    <string name="userscripts_delete_warning_desc">Are you sure you want to delete this script? This action cannot be undone.</string>
+    <string name="userscripts_delete_confirm_title">Delete script?</string>
+    <string name="userscripts_delete_confirm_msg">Are you sure you want to delete \"%s\"?</string>
+    <string name="userscripts_deleted">Script deleted</string>
+    <string name="userscripts_saved">Script saved successfully</string>
+    <string name="userscripts_invalid_meta">Script must contain // ==UserScript== and // ==/UserScript==</string>
+    <string name="userscripts_menu_commands_title">Script Commands</string>
+    <string name="userscripts_install_dialog_title">Install UserScript</string>
+    <string name="userscripts_fetching">Fetching script details…</string>
+    <string name="userscripts_target_sites">TARGET SITES</string>
+    <string name="userscripts_permissions_title">PERMISSIONS &amp; CAPABILITIES</string>
+    <string name="userscripts_perm_network_warning_title">Cross-Origin Network Access</string>
+    <string name="userscripts_perm_network_warning">This script can make requests to external servers and transmit data.</string>
+    <string name="userscripts_perm_network_warning_connect">Requests external network access to: %1$s</string>
+    <string name="userscripts_perm_none">No special permissions requested</string>
+    <string name="userscripts_btn_view_source">View Code</string>
+    <string name="userscripts_btn_cancel">Cancel</string>
+    <string name="userscripts_btn_install">Install</string>
+    <string name="userscripts_all_sites">All websites</string>
+    <string name="userscripts_install_failed">Failed to download userscript</string>
+    <string name="userscripts_notification_channel_name">Userscript Alerts</string>
+    <string name="userscripts_notification_channel_desc">Alerts and messages posted by active userscripts</string>
+    <string name="home_privacy_stats">Privacy Stats</string>
+    <string name="home_stat_trackers_ads_blocked">Trackers &amp; Ads\nBlocked</string>
+    <string name="home_stat_data_saved">Est. Data\nSaved</string>
+    <string name="home_stat_time_saved">Est. Time\nSaved</string>
+
+    <!-- Floating Browser Popup Menu -->
+    <string name="menu_add_tab_to_group">Add tab to group</string>
+    <string name="menu_manage_tab_group">Change tab group</string>
+    <string name="menu_site_controls">Site controls</string>
+    <string name="menu_recent_tabs">Open tabs</string>
+    <string name="menu_translate_ellipsis">Translate…</string>
+    <string name="menu_forward">Forward</string>
+    <string name="menu_reload">Reload</string>
+    <string name="menu_save_page">Save page</string>
+    <string name="menu_choose_tab_group">Add tab to group</string>
+    <string name="menu_create_new_group">Create new group</string>
+    <string name="menu_group_name_hint">Group name</string>
+    <string name="menu_tab_added_to_group">Added tab to %1$s</string>
+    <string name="menu_tab_removed_from_group">Removed tab from group</string>
+
+    <!-- Automation -->
+    <string name="automation_title">Automation</string>
+    <string name="automation_home_title">Automation</string>
+    <string name="automation_home_subtitle">Save data, fill forms, get things done faster.</string>
+    <string name="automation_fill_forms_title">Fill Forms Automatically</string>
+    <string name="automation_fill_forms_subtitle">Use your saved data to fill forms, sign-ups and more. Save time and effort.</string>
+    <string name="automation_add_data">Add Data</string>
+    <string name="automation_my_data">My Data</string>
+    <string name="automation_no_data">No data yet</string>
+    <string name="automation_data_sets_count">%1$d data sets</string>
+    <string name="automation_status">Automation</string>
+    <string name="automation_status_not_running">Not running</string>
+    <string name="automation_quick_actions">Quick Actions</string>
+    <string name="automation_create_automation">Create Automation</string>
+    <string name="automation_view_logs">View Logs</string>
+    <string name="automation_add_data_title">Add Data</string>
+    <string name="automation_add_data_subtitle">Choose how you want to add your data.</string>
+    <string name="automation_paste_manually">Paste Manually</string>
+    <string name="automation_paste_manually_desc">Copy and paste your data from anywhere.</string>
+    <string name="automation_upload_txt">Upload TXT File</string>
+    <string name="automation_upload_txt_desc">Upload a text file with your data (one entry per line).</string>
+    <string name="automation_create_new_group">Create New Group</string>
+    <string name="automation_create_new_group_desc">Start a new data set to organize your information.</string>
+    <string name="automation_coming_soon">Coming soon</string>
+    <string name="automation_back">Back</string>
+    <string name="automation_paste_title">Paste Data</string>
+    <string name="automation_field_name_label">Field name</string>
+    <string name="automation_field_name_placeholder">e.g. Phone Number</string>
+    <string name="automation_values_label">Values (one per line)</string>
+    <string name="automation_values_placeholder">+91 9876543210\n+91 9876543211\n+91 9876543212</string>
+    <string name="automation_values_count">%1$d values</string>
+    <string name="automation_save_with_count">Save %1$d values</string>
+    <string name="automation_delete">Delete</string>
+    <string name="automation_delete_confirm">Delete this data set?</string>
+    <string name="automation_cancel">Cancel</string>
+    <string name="automation_imported_group">Imported</string>
+    <string name="automation_no_entries">No entries yet</string>
+    <string name="automation_file_load_error">Could not read file</string>
+    <string name="automation_create_title">Create Automation</string>
+    <string name="automation_create_desc">Configure how the system should use your data to fill forms.</string>
+    <string name="automation_select_dataset">Select Data Set</string>
+    <string name="automation_fill_mode">Fill Mode</string>
+    <string name="automation_mode_in_series">In Series</string>
+    <string name="automation_mode_in_series_desc">Use data in order (1, 2, 3, …).</string>
+    <string name="automation_mode_random">Random</string>
+    <string name="automation_mode_random_desc">Use random data from the set.</string>
+    <string name="automation_target_forms">Target Forms</string>
+    <string name="automation_target_signup">Sign Up Form</string>
+    <string name="automation_start_automation">Start Automation</string>
+    <string name="automation_no_dataset">Add a data set first</string>
+    <string name="automation_running_title">Automation Running</string>
+    <string name="automation_filling_form">Filling form…</string>
+    <string name="automation_using_dataset">Using data from %1$s</string>
+    <string name="automation_completed_count">Completed</string>
+    <string name="automation_remaining_count">Remaining</string>
+    <string name="automation_total_count">Total</string>
+    <string name="automation_current_entry">Current Entry</string>
+    <string name="automation_pause">Pause</string>
+    <string name="automation_completed_title">Automation Completed!</string>
+    <string name="automation_completed_desc">All forms have been filled successfully using your saved data.</string>
+    <string name="automation_data_set_label">Data Set</string>
+    <string name="automation_mode_label">Mode</string>
+    <string name="automation_total_filled_label">Total Filled</string>
+    <string name="automation_view_logs_btn">View Logs</string>
+    <string name="automation_run_again">Run Again</string>
+    <string name="automation_select_placeholder">Select a data set</string>
+    <string name="automation_import_title">Import Data</string>
+    <string name="automation_import_review_title">Review Found Data</string>
+    <string name="automation_import_hint">Paste your .txt file here </string>
+    <string name="automation_import_placeholder">John Doe\njohn@example.com\n+91 9876543210\n15/05/1990</string>
+    <string name="automation_analyze">Analyze Text</string>
+    <string name="automation_import_empty">No data found. Try different text.</string>
+    <string name="automation_import_found">Found %1$d items. Select the ones you want to save:</string>
+    <string name="automation_import_save">Save Selected</string>
+    <string name="automation_generate_form_data">Generate Full Form Data</string>
+    <string name="automation_generate_form_data_desc">Auto-create a detailed data set for signup and contact forms.</string>
+    <string name="automation_generate_title">Generate Form Data</string>
+    <string name="automation_generate_desc">We will create a data set with all the standard form fields. Give it a name and save.</string>
+    <string name="automation_generate_name_placeholder">e.g. Signup Form</string>
+    <string name="automation_generate_preview">Preview</string>
+    <string name="automation_generate_save">Generate and Save</string>
+    <string name="automation_rename">Rename</string>
+    <string name="automation_rename_title">Rename group</string>
+    <string name="automation_pin">Pin</string>
+    <string name="automation_unpin">Unpin</string>
+    <string name="automation_more_options">More options</string>
+    <string name="automation_entries_count">%1$d entries</string>
+    <string name="automation_group_name_label">Group name (e.g. Signups)</string>
+    <string name="automation_save">Save</string>
+    <string name="menu_automation">Automation</string>
+</resources>
+
+
+
