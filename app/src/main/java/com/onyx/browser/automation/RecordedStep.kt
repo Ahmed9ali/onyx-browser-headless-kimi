@@ -35,6 +35,8 @@ data class RecordedStep(
     val buttonLabel: String = "",
     val verified: Boolean = true,
     val addedAt: Long = System.currentTimeMillis(),
+    /** Stable DOM field identifier supplied by the recorder; distinct from this step's persisted id. */
+    val fid: String = "",
 ) {
     val isField get() = kind == StepKind.Field
     val isWait get() = kind == StepKind.Wait
@@ -45,6 +47,7 @@ data class RecordedStep(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
+        put("fid", fid)
         put("sequenceIndex", sequenceIndex)
         put("kind", kind.name)
         put("fieldType", fieldType)
@@ -72,6 +75,7 @@ data class RecordedStep(
     companion object {
         fun fromJson(json: JSONObject): RecordedStep = RecordedStep(
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
+            fid = json.optString("fid", ""),
             sequenceIndex = json.optInt("sequenceIndex", 0),
             kind = runCatching { StepKind.valueOf(json.optString("kind", "Field")) }.getOrDefault(StepKind.Field),
             fieldType = json.optString("fieldType"),
