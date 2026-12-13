@@ -83,7 +83,24 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
         wv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         webView = wv
         attachTo(parentView)
+        layoutIfDetached(wv)
         return wv
+    }
+
+    /**
+     * No window to park in (app in the background, or started without an Activity): the WebView would stay 0 x 0, the page would get no
+     * viewport and every "real tap" fallback (country list, country code, menu / next buttons) would report "outside the WebView".
+     * Give it the screen's size by hand so the page lays out and touches have somewhere to land.
+     */
+    private fun layoutIfDetached(wv: WebView) {
+        try {
+            if (wv.parent != null && wv.width > 0 && wv.height > 0) return
+            val (w, h) = screenSize()
+            wv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            wv.layout(0, 0, w, h)
+        } catch (e: Exception) {
+            Log.w(TAG, "manual layout failed: ${e.message}")
+        }
     }
 
     private fun screenSize(): Pair<Int, Int> {
@@ -103,7 +120,7 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
         if (newParent === parent && wv.parent === newParent) return
         try { (wv.parent as? ViewGroup)?.removeView(wv) } catch (_: Exception) {}
         parent = null
-        if (newParent == null) return
+        if (newParent == null) { layoutIfDetached(wv); return }
         val (w, h) = screenSize()
         wv.alpha = 0f
         wv.scaleX = 1f

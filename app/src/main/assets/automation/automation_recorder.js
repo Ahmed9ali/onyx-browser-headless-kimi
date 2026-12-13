@@ -84,6 +84,9 @@
     }
   } catch (_) {}
 
+  // v39: ONE rule for "small list": 2..CHOICE_MAX options and nothing to scroll / search -> the field becomes a CHOICE.
+  // More options, a scrolling list or a search box -> it stays a normal input and the taps inside the list are skipped.
+  const CHOICE_MIN = 2, CHOICE_MAX = 10;
   const CFG = { TOASTS: true, OUTBOX_MAX: 200, PUMP_MS: 300, TAP_MAX_MS: 800, MOVE_PX: 12, SCROLL_DRIFT_PX: 4, SCROLL_MIN_PX: 8, POINTER_SCAN_DEPTH: 6 };
 
   // ---- re-injection: only skip when we are really bound to THIS document ----
@@ -168,7 +171,7 @@
     try {
       const all = root.querySelectorAll("*"); let seen = 0;
       const parents = [root];
-      for (let i = 0; i < all.length && i < 4000; i++) if (all[i].children.length >= 3) parents.push(all[i]);
+      for (let i = 0; i < all.length && i < 4000; i++) if (all[i].children.length >= 2) parents.push(all[i]);
       for (let i = 0; i < parents.length && seen < 800; i++) {
         const par = parents[i], groups = {};
         for (let k = 0; k < par.children.length && k < 600; k++) {
@@ -213,11 +216,16 @@
       if (!pdVisible(root) || (PD && (root === PD.host || root.contains(PD.host)))) return null;
       if (root.querySelector("input[type='password'],input[type='email'],input[type='tel'],textarea,form")) return null;
       const rows = rowGroup(root);
-      if (rows.length < 3) return null;
+      if (rows.length < CHOICE_MIN) return null;
+      // two plain buttons are a confirm dialog (Cancel / OK), not a list of values
+      if (rows.length < 3 && rows.every(function (r) { return /^(BUTTON|A)$/i.test(r.tagName) || /^button$/i.test(r.getAttribute("role") || ""); })) return null;
       let tl = 0; rows.forEach(function (r) { tl += (r.innerText || r.textContent || "").trim().length; });
       if (tl / rows.length > 45) return null;
       if (pdLinky(rows)) return null;
-      return { root: root, rows: rows, scroll: pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) };
+      // v39: rows that run past the bottom of the screen also mean "this list scrolls" (page-level scrolling has no overflow container)
+      const vh = window.innerHeight || 800;
+      const cut = rows.some(function (r) { try { return r.getBoundingClientRect().bottom > vh + 2; } catch (_) { return false; } });
+      return { root: root, rows: rows, scroll: cut || pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) };
     } catch (_) { return null; }
   }
   function pdFind(el) {
@@ -246,6 +254,59 @@
   }
   try { const j0 = JSON.parse(sessionStorage.getItem(PD_KEY) || "null"); if (j0 && Date.now() - j0.at < 45000) PDX = j0; } catch (_) {}
   let lastTextCap = null;   // v35: the last text box recorded (a year list's search box)
+  // ===== v39: "the list I just opened" guard =====
+  // Tapping a country / country-code / currency / state / city / choice control opens a list, and the NEXT tap is the pick that closes it
+  // (or the search box / index / close button of that list). That tap is never a step of its own - not even when the list is a new page
+  // (the arm is remembered across navigation in sessionStorage). Short list: PD / v37 turn the pick into the field's choice. Long list: skipped.
+  const ARM_KEY = "__ddg_arm_v39";
+  let ARM = null;
+  function armPick(el, type) {
+    ARM = { el: el, type: type, at: Date.now() };
+    try { sessionStorage.setItem(ARM_KEY, JSON.stringify({ at: ARM.at, type: type })); } catch (_) {}
+  }
+  function armClear() { ARM = null; try { sessionStorage.removeItem(ARM_KEY); } catch (_) {} }
+  try { const ja = JSON.parse(sessionStorage.getItem(ARM_KEY) || "null"); if (ja && Date.now() - ja.at < 60000) ARM = { el: null, type: ja.type, at: ja.at }; } catch (_) {}
+  const ARM_POP = "[role=dialog],[role=listbox],[role=menu],[aria-modal=true],[class*=modal i],[class*=popup i],[class*=sheet i],[class*=drawer i],[class*=picker i],[class*=dropdown i],[class*=overlay i],[class*=listbox i],[class*=select i],[class*=country i],[class*=option i]";
+  function armRow(path, opener) {
+    for (let i = 0; i < path.length && i < 9; i++) {
+      const n = path[i];
+      if (!n || n.nodeType !== 1) continue;
+      if (n === document.body || n === document.documentElement) break;
+      if (opener && n.contains(opener)) break;
+      const tg = (n.tagName || "").toLowerCase(), rl = (n.getAttribute("role") || "").toLowerCase();
+      if (/^(input|textarea|select)$/.test(tg)) return null;
+      const txt = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+      if (!txt || txt.length > 80) continue;
+      if (tg === "li" || /^(option|menuitem|menuitemradio|listitem|treeitem|row)$/.test(rl) || n.hasAttribute("data-value") || n.hasAttribute("data-code") || n.hasAttribute("data-country") || n.hasAttribute("data-key")) return txt;
+      const par = n.parentElement;
+      if (!par) continue;
+      let same = 0; const kids = par.children;
+      for (let k = 0; k < kids.length && k < 600; k++) if (kids[k].tagName === n.tagName) same++;
+      const interactive = /^(button|a)$/.test(tg);
+      const inPopup = !!(n.closest && n.closest(ARM_POP));
+      if (same >= 5 || (!interactive && same >= 3 && inPopup)) return txt;
+    }
+    return null;
+  }
+  // returns why the tap belongs to the list that was just opened, or null when it is a real new tap
+  function armCheck(path, actual) {
+    if (!ARM) return null;
+    if (Date.now() - ARM.at > 60000) { armClear(); return null; }
+    if (ARM.el && (actual === ARM.el || ARM.el.contains(actual) || actual.contains(ARM.el))) return null;
+    const tgt = path[0] || actual;
+    if (isTextField(actual)) {
+      const t = (actual.getAttribute("type") || "text").toLowerCase();
+      if (/^(tel|email|password|number|date)$/.test(t)) { armClear(); return null; }
+      const hay = [actual.getAttribute("placeholder"), actual.getAttribute("aria-label"), actual.getAttribute("name"), actual.id, actual.getAttribute("role"), actual.getAttribute("inputmode"), actual.getAttribute("enterkeyhint"), t].join(" ").toLowerCase();
+      if (t === "search" || /search|filter|find|country|region|nation|code|搜索|搜尋|查找|国家|國家|地区|地區|区号|поиск|страна|buscar|país|pais|pays|suche|検索|검색/.test(hay)) return "the search box of the list";
+      armClear(); return null;
+    }
+    const row = armRow(path, ARM.el);
+    if (row) { lastPickedText = row.slice(0, 60); if (row.length > 2) armClear(); return "an option of the list"; }
+    const lab = ((tgt.getAttribute && tgt.getAttribute("aria-label")) || "") + " " + (tgt.innerText || tgt.textContent || "");
+    if (/^\s*(\u00d7|\u2715|\u2716|x|close|back|cancel|done|\u5173\u95ed|\u95dc\u9589|\u8fd4\u56de|\u53d6\u6d88|\u5b8c\u6210|\u0437\u0430\u043a\u0440\u044b\u0442\u044c|\u043d\u0430\u0437\u0430\u0434|cerrar|volver|fermer|retour|schlie\u00dfen|zur\u00fcck)\s*$/i.test(lab)) return "the close button of the list";
+    armClear(); return null;
+  }
   let lastChoiceEl = null, lastChoiceAt = 0;   // v31: custom drop-down recorded as a "choice" step
   let lastWheelCol = null, lastWheelAt = 0;
   const wheelSeen = new WeakMap();   // column -> time it was recorded
@@ -627,6 +688,38 @@
         }
       }
     }
+    // v39: only the rows on screen are counted above, so a LONG list that scrolls the whole page (Huawei Country/Region, VK, NerdWallet)
+    // looked like 6-9 rows with nothing to scroll. Rows that run to the bottom edge of the screen mean the list goes on: it scrolls.
+    try {
+      if (out.length >= 3 && !lastRowsScroll) {
+        const vh = window.innerHeight || 800;
+        let maxBottom = 0;
+        for (let i = 0; i < nodes.length && i < 1500; i++) {
+          const n = nodes[i];
+          if (opener.contains(n) || n.querySelector("li,[role=option]")) continue;
+          const r = n.getBoundingClientRect();
+          if (r.width < 40 || r.height < 14 || r.bottom < 0 || r.top > vh) continue;
+          if (r.top < rect.top - 4 && !insidePopup(n)) continue;
+          const t = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+          if (t && t.length <= 60) maxBottom = Math.max(maxBottom, r.bottom);
+        }
+        if (maxBottom > vh - 48) lastRowsScroll = true;
+        // a page / sheet that is taller than the screen and holds a full-screen list
+        const se = document.scrollingElement;
+        if (!lastRowsScroll && se && se.scrollHeight > vh * 1.5 && out.length >= 6) lastRowsScroll = true;
+      }
+      // a search box anywhere above the first row (Huawei: it sits outside the 6 parent levels checked above)
+      if (!lastRowsSearch && out.length >= 3) {
+        const firstTop = (function () { for (let i = 0; i < nodes.length && i < 1500; i++) { const r = nodes[i].getBoundingClientRect(); if (r.width >= 40 && r.height >= 14 && r.top >= 0 && r.top <= (window.innerHeight || 800) && !opener.contains(nodes[i])) return r.top; } return 1e9; })();
+        const ins = document.querySelectorAll("input[type='search'],input[type='text'],input:not([type])");
+        for (let i = 0; i < ins.length && i < 40; i++) {
+          const x = ins[i]; if (x === opener || opener.contains(x) || x.contains(opener) || !pdVisible(x)) continue;
+          const hay = ((x.getAttribute("placeholder") || "") + " " + (x.getAttribute("aria-label") || "") + " " + (x.type || "")).toLowerCase();
+          const xr = x.getBoundingClientRect();
+          if (xr.top <= firstTop + 4 && (/search|filter|find|搜索|查找|поиск|buscar|suche/.test(hay) || (x.closest && x.closest("[role=dialog],[class*='modal' i],[class*='popup' i],[class*='sheet' i],[class*='drawer' i],[class*='picker' i],[class*='overlay' i]")))) { lastRowsSearch = true; break; }
+        }
+      }
+    } catch (_) {}
     return out;
   }
   const MONTH_ROW_RX = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$/i;
@@ -771,24 +864,25 @@
     if ((/\barea\s*code\b|区号|區號|국가번호|국가\s*코드/i.test(own + " " + context)) && (tag !== "input" || el.readOnly || !el.value || /^\+?\d{0,4}$/.test(String(el.value || "").trim())) && nearPhoneInput(el)) return "countryCode";
     if (freshContext === "countryCode" ||
         /\b(country\s*(calling\s*)?code|calling\s*code|dial(?:ling)?\s*code|phone\s*code|international\s*prefix)\b/.test(c) ||
-        /\b(iti__selected-flag|countrycode|country-code|dialcode|dial-code)\b/.test(own)) return "countryCode";
+        /\b(iti__selected-flag|countrycode|country-code|dialcode|dial-code)\b/.test(own) ||
+        /国际区号|國際區號|国家代码|國家代碼|国家码|код страны|c[oó]digo de pa[ií]s|indicatif|vorwahl|国番号|국가\s*번호/.test(c)) return "countryCode";
     if (/\b(currency|select currency|preferred currency|billing currency|payment currency)\b/.test(c) ||
-        /\b(currency|curr|iso-4217)\b/.test(own)) return "currency";
+        /\b(currency|curr|iso-4217)\b/.test(own) || /货币|币种|貨幣|幣種|валют|moneda|devise|moeda|w[aä]hrung|通貨|통화/.test(c)) return "currency";
 
     // v21: a control whose OWN text says country/nation is a country selector.
     // This MUST run before the generic "state|province|region" rule: the label
     // "Country/Region" contains the word "region" and used to be classified as "state".
-    if (/\b(country|nation)\b/.test(own) && !/\b(code|prefix)\b/.test(own) &&
+    if (/\b(country|nation)\b|国家|國家|国籍|страна|pa[ií]s\b|\bpays\b|国・地域|국가/.test(own) && !/\b(code|prefix)\b|区号|區號|代码|代碼|код|c[oó]digo|indicatif|vorwahl/.test(own) &&
         !/\b(date\s*of\s*birth|birth\s*date|birthday|dob)\b/.test(own)) return "country";
 
     const optionText = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
     const inheritedDob = /\b(dob|date of birth|birth date|birthday)\b/.test(freshContext);
     if (inheritedDob && /^\d{4}$/.test(optionText)) return "dobYear";
     if (inheritedDob && /\b(year|search year)\b/.test(own)) return "dobYear";
-    if (/\b(date\s*of\s*birth|birth\s*date|birthday|date\s*picker|calendar|bday|dob)\b/.test(c) ||
+    if (/\b(date\s*of\s*birth|birth\s*date|birthday|date\s*picker|calendar|bday|dob)\b/.test(c) || /出生|生日|дата рождения|fecha de nacimiento|date de naissance|geburtsdatum|生年月日|생년월일/.test(c) ||
         (/\b(year|month|day)\b/.test(c) && /\b(birth|dob|birthday)\b/.test(c))) {
-      if (/\b(year|birth year)\b/.test(own) || /^\d{4}$/.test(optionText)) return "dobYear";
-      if (/\b(month|birth month)\b/.test(own)) return "dobMonth";
+      if (/\b(year|birth year)\b|出生年|год рождения|a[nñ]o de nacimiento|ann[eé]e de naissance|geburtsjahr/.test(own) || /^\d{4}$/.test(optionText)) return "dobYear";
+      if (/\b(month|birth month)\b|出生月|месяц|\bmois\b|monat/.test(own)) return "dobMonth";
       if (/\b(day|birth day)\b/.test(own)) return "dobDay";
       return "dob";
     }
@@ -800,18 +894,18 @@
       if (/\b(terms?|conditions?|agree|agreement|accept|privacy|polic(?:y|ies)|consent|i have read|i understand|i confirm|newsletters?|subscribe|subscription|marketing|promotions?|communications?|offers|updates|remember me|keep me|not a robot|i am human|human)\b/.test(c)) return "termscheckbox";
       return "checkbox";
     }
-    if (/\b(e-?mail)\b|邮箱|邮件|電郵|電子郵件|이메일/.test(c)) return "email";
-    if (/\b(phone|mobile|tel|contact\s*number)\b|手机|手機|电话|電話|号码|號碼|휴대폰|전화/.test(c)) return "phone";
-    if (/\b(password|pass)\b|密码|密碼|비밀번호/.test(c)) return "password";
+    if (/\b(e-?mail)\b|邮箱|邮件|電郵|電子郵件|이메일|почта|электронн|correo|courriel|メール/.test(c)) return "email";
+    if (/\b(phone|mobile|tel|contact\s*number)\b|手机|手機|电话|電話|号码|號碼|휴대폰|전화|телефон|tel[eé]fono|telefone|t[eé]l[eé]phone|telefon|handy|celular|m[oó]vil|portable|携帯|電話番号/.test(c)) return "phone";
+    if (/\b(password|pass)\b|密码|密碼|비밀번호|пароль|contrase[nñ]a|mot de passe|passwort|senha|パスワード/.test(c)) return "password";
     if (type === "url" || /\b(web\s*site|website|homepage|home\s*page|site\s*url|url|web\s*address)\b/.test(c)) return "website";
-    if (/\b(company|organi[sz]ation|business|employer|firm)\b/.test(c)) return "company";
-    if (/\b(first|given)\s*name\b|\bfname\b/.test(c)) return "firstName";
-    if (/\b(last|family|sur)\s*name\b|\blname\b/.test(c)) return "lastName";
-    if (/\b(full\s*name|your\s*name|name)\b/.test(own)) return "fullName";
-    if (/\b(city)\b/.test(c)) return "city";
-    if (/\b(state|province|region)\b/.test(c)) return "state";
-    if (/\b(zip|postal)\b/.test(c)) return "zip";
-    if (/\b(country|nation)\b/.test(c)) return "country";
+    if (/\b(company|organi[sz]ation|business|employer|firm)\b|公司|компани|empresa|soci[eé]t[eé]|unternehmen/.test(c)) return "company";
+    if (/\b(first|given)\s*name\b|\bfname\b|名字|名前|имя|pr[eé]nom|vorname|nombre(?! completo)|이름/.test(c)) return "firstName";
+    if (/\b(last|family|sur)\s*name\b|\blname\b|姓氏|фамили|apellidos?|nachname|nom de famille|苗字/.test(c)) return "lastName";
+    if (/\b(full\s*name|your\s*name|name)\b|姓名|全名|nombre completo|nom complet|vollst[aä]ndiger name/.test(own)) return "fullName";
+    if (/\b(city|town)\b|城市|город|ciudad|\bville\b|stadt|cidade|citt[aà]|都市|도시/.test(c)) return "city";
+    if (/\b(state|province|region)\b|省份|省\/州|штат|област|estado|provincia|bundesland|都道府県/.test(c)) return "state";
+    if (/\b(zip|postal)\b|邮编|郵遞區號|邮政编码|郵便番号|우편번호|индекс|c[oó]digo postal|code postal|\bplz\b/.test(c)) return "zip";
+    if (/\b(country|nation)\b|国家|國家|国籍|国别|страна|pa[ií]s\b|\bpays\b|国・地域|국가/.test(c)) return "country";
     if (tag === "textarea" || /\b(message|comment|description)\b/.test(own)) return "message";
     return "text";
   }
@@ -1408,6 +1502,14 @@
   }
 
   // v21: every drop is now visible on screen (grey toast with the reason)
+  // v39: "choice: Haryana" + "choice Haryana" used to print twice; say it once
+  function ackText(msg, label) {
+    msg = String(msg || ""); label = String(label || "");
+    if (!label) return msg;
+    const bare = label.replace(/^(choice|retype)\s+/i, "").trim();
+    if (bare && msg.toLowerCase().indexOf(bare.toLowerCase()) !== -1) return msg;
+    return msg + ": " + label;
+  }
   function ignore(msg, target) {
     S.ignored++;
     log(msg);
@@ -1577,7 +1679,7 @@
             const base = { kind: "Update", fid: o.fid, cssSelector: o.css, xpath: o.xpath, frameHost: o.frameHost, frameDepth: o.frameDepth };
             if (rowEl) {
               const txt = (rowEl.innerText || rowEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
-              const small = inf.rows.length >= 2 && inf.rows.length <= 9 && !inf.scroll && !inf.search && !inf.rows.every(dateRow);
+              const small = inf.rows.length >= CHOICE_MIN && inf.rows.length <= CHOICE_MAX && !inf.scroll && !inf.search && !inf.rows.every(dateRow);
               if (small && txt && ["dob", "dobYear", "dobMonth", "dobDay"].indexOf(o.type) === -1) {
                 const upd = Object.assign({ op: "choice", makeChoice: true, displayLabel: o.displayLabel, label: o.displayLabel, ariaLabel: o.ariaLabel, placeholder: o.placeholder, chosen: txt, seq: ++S.seq }, base);
                 S.pending.set(upd.seq, { el: o.el, label: "choice " + txt }); sendToBridge(upd, o.el);
@@ -1589,13 +1691,13 @@
                   S.pending.set(upd.seq, { el: o.el, label: "retype countryCode" }); sendToBridge(upd, o.el);
                 }
               }
-              pdStop();
+              pdStop(); if (rowEl && !isTextField(actual)) armClear();
             }
             ignore("IGNORED (" + src + "): " + (rowEl ? "a value of the dropdown list" : "inside the dropdown list"), actual); return;
           } catch (_) {}
         }
       }
-      // v37: a tap inside the list the LAST picker opened. A short list (<= 12 rows, no scroll) makes that picker a CHOICE that remembers
+      // v37: a tap inside the list the LAST picker opened. A short list (<= 10 rows, no scroll) makes that picker a CHOICE that remembers
       // the option; a long list keeps it a field (and a plain button that opens a country / dial-code list becomes one). The tap is not a step.
       if (!wheel && lastOpener && actual !== lastOpener.el && now - lastOpener.at < 30000 && tag !== "select" && lastOpener.host.isConnected &&
           !(actual.closest && actual.closest("a[href]") && !/^(#|javascript:)/i.test(actual.closest("a[href]").getAttribute("href") || "#")) &&
@@ -1616,11 +1718,11 @@
             const scrolls = lastRowsScroll;
             const txt = typed ? "" : (actual.innerText || actual.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
             const base = { kind: "Update", fid: o.fid, cssSelector: o.css, xpath: o.xpath, frameHost: o.frameHost, frameDepth: o.frameDepth };
-            if (!typed && txt && rows.length >= 2 && rows.length <= 9 && !scrolls && !lastRowsSearch && !rows.every(dateRow)) {
+            if (!typed && txt && rows.length >= CHOICE_MIN && rows.length <= CHOICE_MAX && !scrolls && !lastRowsSearch && !rows.every(dateRow)) {
               const upd = Object.assign({ op: "choice", makeChoice: true, displayLabel: o.displayLabel, label: o.displayLabel, ariaLabel: o.ariaLabel, placeholder: o.placeholder, chosen: txt, seq: ++S.seq }, base);
               S.pending.set(upd.seq, { el: o.el, label: "choice " + txt }); sendToBridge(upd, o.el);
-              o.done = true; lastOpener = null;   // picked: the list is closed; a second tap on the picker re-arms it (lastOpenerMem)
-            } else if (rows.length > 9 || scrolls || lastRowsSearch) {
+              o.done = true; lastOpener = null; armClear();   // picked: the list is closed; a second tap on the picker re-arms it (lastOpenerMem)
+            } else if (rows.length > CHOICE_MAX || scrolls || lastRowsSearch) {
               if (["countryCode", "country", "currency", "state", "city"].indexOf(o.type) === -1) {
                 const ot = String(o.el.innerText || o.el.textContent || "").replace(/\s+/g, " ").trim();
                 const rt = (/\+\s?\d{1,4}\)?\s*$/.test(ot) || /^(?:\S{0,4}\s)?\+\s?\d{1,4}\b/.test(ot)) && nearPhoneInput(o.el) ? "countryCode" : "";
@@ -1631,9 +1733,15 @@
                 }
               }
             }
+            if (!isTextField(actual)) armClear();
             ignore("IGNORED (" + src + "): an option of the list just opened", actual); return;
           }
         } catch (_) {}
+      }
+      // v39: whatever is tapped inside the list that was just opened is part of that dropdown - never a step of its own
+      if (!wheel && ARM) {
+        const armWhy = armCheck(path, actual);
+        if (armWhy) { ignore("IGNORED (" + src + "): " + armWhy + " (the list just opened)", actual); return; }
       }
       // v37: the same picker tapped again to change its choice: still the one step (its change / list watcher updates the choice)
       if (!wheel && lastOpenerMem && actual === lastOpenerMem.el && now - lastOpenerMem.at < 25000 && lastOpenerMem.done && !FIDMAP.has(dropdownKey(actual))) {
@@ -1646,6 +1754,7 @@
       }
       if (isChoice) { lastChoiceEl = actual; lastChoiceAt = now; }
       if (isChoice) inferredType = "choice";
+      if (!wheel && tag !== "select" && !isTextField(actual) && (isChoice || ["country", "countryCode", "currency", "state", "city"].indexOf(inferredType) !== -1)) armPick(actual, inferredType);
       // nothing we know ("Subjects", "Card number"): leave it unassigned so the person can name it (custom field) right in the HUD
       if (!wheel && inferredType === "text" && (tag === "input" || tag === "textarea")) inferredType = "unknown";
       if (["dob", "dobYear", "dobMonth", "dobDay", "country", "countryCode", "currency"].indexOf(inferredType) !== -1) {
@@ -1832,7 +1941,7 @@
           try {
             if (armed) return;
             const rows = openRowTexts(opener2);
-            if (rows.length >= 2 && rows.length <= 9 && !lastRowsScroll && !lastRowsSearch && !rows.every(dateRow)) {
+            if (rows.length >= CHOICE_MIN && rows.length <= CHOICE_MAX && !lastRowsScroll && !lastRowsSearch && !rows.every(dateRow)) {
               armed = true;
               lastPickerEl = opener2; lastPickerAt = Date.now(); lastChoiceEl = opener2; lastChoiceAt = Date.now();
               const t0 = chosenNow(opener2); let last = t0, stable = 0, ticks = 0, sent = false;
@@ -1858,11 +1967,11 @@
         setTimeout(function () { arm(1); }, 550);
       }
 
-      // v37: a native <select> with a short list (country / state / city / currency, <= 12 options): picking one makes it a CHOICE
+      // v37: a native <select> with a short list (country / state / city / currency, <= 10 options): picking one makes it a CHOICE
       if (!wheel && !isChoice && tag === "select" && inferredType !== "text" && inferredType !== "unknown") {
         try {
           const opts = Array.prototype.filter.call(actual.options || [], function (o) { return String(o.text || o.label || "").trim() && !/^(select|choose|please|--|—)/i.test(String(o.text || "").trim()) && o.value !== ""; });
-          if (opts.length >= 1 && opts.length <= 9) {
+          if (opts.length >= 1 && opts.length <= CHOICE_MAX) {
             const sel0 = actual, onPick2 = function () {
               try {
                 const t = chosenNow(sel0); if (!t) return;
@@ -1967,7 +2076,7 @@
           const p = S.pending.get(d.localId);
           S.pending.delete(d.localId);
           const label = p ? p.label : "";
-          if (d.ok) toast("\u2713 Recorded " + (d.msg || "") + (label ? ": " + label : ""), "#10B981", p && p.el);
+          if (d.ok) toast("\u2713 Recorded " + ackText(d.msg, label), "#10B981", p && p.el);
           else toast("\u2717 Not recorded: " + d.msg, "#DC2626", p && p.el);
         } else if (d.__ddgRec === "ctl") {
           if (d.cmd === "pause") { S.isPaused = true; restoreKeyboard(); }
@@ -2158,7 +2267,7 @@
         try { p.src.postMessage({ __ddgRec: "ack", localId: p.localId, ok: !!ok, msg: msg }, "*"); } catch (_) {}
         return;
       }
-      if (ok) toast("\u2713 Recorded " + (msg || "") + (label ? ": " + label : ""), "#10B981", p && p.el);
+      if (ok) toast("\u2713 Recorded " + ackText(msg, label), "#10B981", p && p.el);
       else toast("\u2717 Not recorded: " + msg, "#DC2626", p && p.el);
     };
     g.__automationRecorderHealth = function () {

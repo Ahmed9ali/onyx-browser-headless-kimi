@@ -720,9 +720,19 @@ object AutomationEngine {
                 up.source = InputDevice.SOURCE_TOUCHSCREEN
                 webView.dispatchTouchEvent(up)
                 up.recycle()
+                hideKeyboard(webView)
                 true
             }
         }
+    }
+
+    /** A real tap on a text box makes the soft keyboard pop up; while a script runs the keyboard must stay down. */
+    private fun hideKeyboard(webView: WebView) {
+        try {
+            val imm = webView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(webView.windowToken, 0)
+            webView.postDelayed({ try { imm?.hideSoftInputFromWindow(webView.windowToken, 0) } catch (_: Exception) {} }, 250)
+        } catch (_: Exception) {}
     }
 
     /** A slow real drag (no fling) from (x, y) to (x, y2), CSS pixels: moves a wheel picker exactly that far. */
@@ -1779,9 +1789,9 @@ object AutomationEngine {
                 if (target == null || chosen.isBlank()) { ackRecorder(seq, false, "no choice step to update"); return }
                 hudRecordedSteps = hudRecordedSteps.map {
                     if (it.id != target.id) it
-                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen)
+                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen, displayLabel = sanitizeString("Choose $chosen", 100))
                     else it.copy(kind = StepKind.Field, fieldType = "choice", buttonLabel = chosen, verified = true,
-                        displayLabel = sanitizeString("Choose " + choiceLabel(obj, chosen), 100))
+                        displayLabel = sanitizeString("Choose $chosen", 100))
                 }
                 ackRecorder(seq, true, "choice: $chosen")
                 return
@@ -1863,6 +1873,7 @@ object AutomationEngine {
                 ackRecorder(seq, false, "duplicate tap")
                 return
             }
+            val prevRecordedAt = lastRecordedAt
             lastRecordedAt = now
 
             val basePlain = when {
@@ -1880,6 +1891,16 @@ object AutomationEngine {
                 val saysConfirm = Regex("(confirm|re-?\\s?enter|re-?\\s?type|repeat|verify|again)", RegexOption.IGNORE_CASE).containsMatchIn(words)
                 if (saysConfirm || prevSame) "confirm$basePlain" else basePlain
             } else basePlain
+            // v39: ONE tap on a country / country-code / currency / state / city picker can reach the recorder twice (the page and its iframe,
+            // Zomato): the same picker type again within 4 s is that same tap, never "Country Code 2".
+            if (stepKind == StepKind.Field && plainType.lowercase() in setOf("country", "countrycode", "currency", "state", "city") &&
+                last != null && last.kind == StepKind.Field && now - prevRecordedAt < 4000 &&
+                VaultRepository.splitOrdinal(last.fieldType).first.lowercase() == plainType.lowercase()
+            ) {
+                Log.d(TAG, "DROPPED tap: the same $plainType picker reported twice")
+                ackRecorder(seq, false, "duplicate picker")
+                return
+            }
             // A second field of the same type on this page becomes "dob2", "email2"...: it has its own data pool.
             val sameBefore = if (plainType.isBlank()) 0 else hudRecordedSteps.count {
                 it.kind == StepKind.Field && VaultRepository.splitOrdinal(it.fieldType).first == VaultRepository.splitOrdinal(plainType).first
@@ -1892,7 +1913,7 @@ object AutomationEngine {
                 plainType == "website" -> "Website Input"
                 plainType == "company" -> "Company Input"
                 plainType == "checkbox" -> FieldTypeMapper.fieldRowLabel("checkbox", obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
-                plainType == "choice" -> "Choose " + choiceLabel(obj, chosenNow)
+                plainType == "choice" -> "Choose " + chosenNow.ifBlank { choiceLabel(obj, chosenNow) }
                 else -> FieldTypeMapper.fieldRowLabel(plainType, obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
             }
             if (ordinal in 2..9 && stepKind == StepKind.Field && plainType != "choice" && plainType != "checkbox") {

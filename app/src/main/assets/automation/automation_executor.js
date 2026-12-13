@@ -1380,6 +1380,28 @@
     return msg + "[seen: " + (g.__ddgSeen || "nothing") + "] [screen: " + (g.__ddgCenter || "?") + "]";
   }
 
+  // v39: a value typed into a box that opens a list of matching rows (FydeOS "Birth year" -> a "2004" row) is only committed when that row
+  // is clicked. Finds the row whose whole text is the value, just under the box, and clicks it. Returns true when it did.
+  async function commitTypedPick(el, value) {
+    try {
+      var vv = String(value || "").trim().toLowerCase();
+      if (!vv) return false;
+      await sleep(300);
+      var r0 = el.getBoundingClientRect();
+      var cands = deepAll("li,[role=option],[role=listitem],div,span,a,button,p").filter(function (x) {
+        if (x === el || x.contains(el) || el.contains(x) || !visible(x)) return false;
+        if (String(text(x) || "").trim().toLowerCase() !== vv) return false;
+        var r = x.getBoundingClientRect();
+        return r.top >= r0.top - 4 && r.top <= r0.bottom + 420 && Math.abs((r.left + r.width / 2) - (r0.left + r0.width / 2)) <= Math.max(r0.width, 320);
+      });
+      if (!cands.length) return false;
+      cands.sort(function (a, b) { var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return ra.width * ra.height - rb.width * rb.height; });
+      synthClick(cands[0], true);
+      await sleep(250);
+      return true;
+    } catch (_) { return false; }
+  }
+
   async function chooseCustom(el, p) {
     await bringIntoView(el);
     var wanted = String(p.wanted || "");
@@ -1949,18 +1971,38 @@
         if (shaped) value = shaped;
       }
 
+      // v39: a phone box that is ALSO the country-code box (VK ID: "+353" is in it after the code step). Clearing it and typing the number
+      // letter by letter lets the page re-read the first digits as a new code ("+353 ..." became "+53 ..."): keep the code, add the number.
+      var keepPrefix = "";
+      try {
+        var curv = String(el.value || "").trim();
+        if (/^phone\d?$/i.test(String(p.fieldType || "")) && /^\+\s?\d{1,4}$/.test(curv)) {
+          keepPrefix = curv.replace(/\s+/g, "");
+          var natl = String(value).trim(), cd = keepPrefix.replace(/\D/g, "");
+          if (natl.charAt(0) === "+") { var nd = natl.replace(/^\+\s*/, ""); natl = nd.indexOf(cd) === 0 ? nd.slice(cd.length) : natl; }
+          value = keepPrefix + " " + natl.replace(/^\s+/, "");
+        }
+      } catch (_) {}
+      // v39: the box is centred on screen while it is filled, and the soft keyboard never opens (inputmode=none for the moment of the fill)
+      try { el.scrollIntoView({ block: "center", inline: "nearest" }); await sleep(180); } catch (_) {}
+      var prevIM = el.getAttribute("inputmode"), hadIM = el.hasAttribute("inputmode");
+      var restoreIM = function () { try { if (hadIM) el.setAttribute("inputmode", prevIM); else el.removeAttribute("inputmode"); } catch (_) {} };
+      try { el.setAttribute("inputmode", "none"); } catch (_) {}
+      setTimeout(restoreIM, 2500);
       // focus first: a box that only shows or accepts its value after it was focused (floating labels, "touched" state) needs it
       try { el.focus({ preventScroll: true }); } catch (_) {}
-      setValue(""); fireInput(el, null, "deleteContentBackward");
-      if (p.humanize && type !== "date" && type !== "datetime-local" && type !== "month") {
+      setValue(keepPrefix); fireInput(el, null, "deleteContentBackward");
+      if (p.humanize && !keepPrefix && type !== "date" && type !== "datetime-local" && type !== "month") {
         var cur = "";
         for (var i = 0; i < value.length; i++) { cur += value[i]; setValue(cur); fireInput(el, value[i], "insertText"); await sleep(50 + Math.random() * 80); }
       } else { setValue(value); fireInput(el, value, "insertText"); }
       dispatch(el, "change");
       if (isDob) {
+        var typedPicked = false;
+        try { typedPicked = await commitTypedPick(el, value); } catch (_) {}
         // A calendar pop-up that opened on focus (react-datepicker, jQuery UI...): close it with Escape, never Enter
         // (Enter makes the calendar re-select its highlighted day, today, and the typed date is lost).
-        try { ["keydown", "keyup"].forEach(function (t) { el.dispatchEvent(new win.KeyboardEvent(t, { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true })); }); } catch (_) {}
+        if (!typedPicked) try { ["keydown", "keyup"].forEach(function (t) { el.dispatchEvent(new win.KeyboardEvent(t, { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true })); }); } catch (_) {}
         await sleep(120);
         try { el.blur(); } catch (_) {}
         await sleep(200);
@@ -1981,6 +2023,7 @@
       }
       // leave the box the way a person does: this is what makes a page commit the value into what it shows
       if (!isDob) { try { el.blur(); } catch (_) {} await sleep(150); }
+      restoreIM();
       var ok = el.value === value || sameEntered(el.value, value);
       return J(ok ? { ok: true } : { ok: false, err: 'value did not stick (page shows "' + String(el.value).slice(0, 24) + '", wanted "' + String(value).slice(0, 24) + '", input type ' + (type || "text") + ")" });
     } catch (e) { return J({ ok: false, err: describeError(e, el, "fill") }); }
