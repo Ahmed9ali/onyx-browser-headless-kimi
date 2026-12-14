@@ -188,6 +188,31 @@
     } catch (_) {}
     return best;
   }
+  // v40: the letter strip of a long list (A B C D ... #) and its search box usually sit OUTSIDE the rows' own container, and virtual lists only
+  // render the ~10 rows on screen: neither the row count nor the container can show that the list is long, these two can.
+  function listIsLongByChrome(skipEl) {
+    try {
+      let letters = 0;
+      const sp = document.querySelectorAll("li,span,a,div,button,p");
+      for (let i = 0; i < sp.length && i < 2500; i++) {
+        const n = sp[i];
+        if (n.children.length) continue;
+        const t = (n.textContent || "").trim();
+        if (t.length !== 1 || !/[A-Za-z#]/.test(t)) continue;
+        const r = n.getBoundingClientRect();
+        if (r.width < 4 || r.height < 6 || r.top < 0 || r.top > (window.innerHeight || 800)) continue;
+        letters++; if (letters >= 8) return true;
+      }
+      const ins = document.querySelectorAll("input[type='search'],input[type='text'],input:not([type])");
+      for (let i = 0; i < ins.length && i < 40; i++) {
+        const x = ins[i];
+        if (x === skipEl || (skipEl && (skipEl.contains(x) || x.contains(skipEl))) || !pdVisible(x)) continue;
+        const hay = ((x.getAttribute("placeholder") || "") + " " + (x.getAttribute("aria-label") || "") + " " + (x.type || "") + " " + (x.getAttribute("role") || "")).toLowerCase();
+        if (x.type === "search" || /search|filter|find|搜索|搜尋|查找|поиск|buscar|suche|検索|검색/.test(hay)) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
   function pdScrolls(root, rows) {
     try {
       let q = rows.length ? rows[0].parentElement : root;
@@ -225,7 +250,7 @@
       // v39: rows that run past the bottom of the screen also mean "this list scrolls" (page-level scrolling has no overflow container)
       const vh = window.innerHeight || 800;
       const cut = rows.some(function (r) { try { return r.getBoundingClientRect().bottom > vh + 2; } catch (_) { return false; } });
-      return { root: root, rows: rows, scroll: cut || pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) };
+      return { root: root, rows: rows, scroll: cut || pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) || listIsLongByChrome(PD && PD.host) };
     } catch (_) { return null; }
   }
   function pdFind(el) {
@@ -261,7 +286,7 @@
   const ARM_KEY = "__ddg_arm_v39";
   let ARM = null;
   function armPick(el, type) {
-    ARM = { el: el, type: type, at: Date.now() };
+    ARM = { el: el, type: type, at: Date.now(), sig: armSig(el), skipAt: 0 };
     try { sessionStorage.setItem(ARM_KEY, JSON.stringify({ at: ARM.at, type: type })); } catch (_) {}
   }
   function armClear() { ARM = null; try { sessionStorage.removeItem(ARM_KEY); } catch (_) {} }
@@ -288,6 +313,30 @@
     }
     return null;
   }
+  function armIsIndexLetter(path) {
+    const n = path[0];
+    if (!n || n.nodeType !== 1) return false;
+    const t = (n.textContent || "").trim();
+    if (t.length !== 1 || !/[A-Za-z#]/.test(t)) return false;
+    const par = n.parentElement; if (!par) return false;
+    let same = 0; for (let k = 0; k < par.children.length && k < 60; k++) if (par.children[k].tagName === n.tagName) same++;
+    return same >= 5;
+  }
+  function armIsCloseLike(tgt) {
+    const lab = ((tgt.getAttribute && tgt.getAttribute("aria-label")) || "") + " " + (tgt.innerText || tgt.textContent || "");
+    return /^\s*(\u00d7|\u2715|\u2716|x|close|back|cancel|\u2190|\u5173\u95ed|\u95dc\u9589|\u8fd4\u56de|\u53d6\u6d88|\u0437\u0430\u043a\u0440\u044b\u0442\u044c|\u043d\u0430\u0437\u0430\u0434|cerrar|volver|fermer|retour|schlie\u00dfen|zur\u00fcck)\s*$/i.test(lab);
+  }
+  // a tap that is clearly part of a list: a row, its search box, its letter strip, its close / back control, or the opener is hidden
+  function armLoose(path, actual) {
+    try {
+      if (armRow(path, PD && PD.el)) return true;
+      if (armIsIndexLetter(path)) return true;
+      if (armIsCloseLike(path[0] || actual)) return true;
+      if (isTextField(actual)) { const t = (actual.getAttribute("type") || "text").toLowerCase(); if (!/^(tel|email|password|number|date)$/.test(t)) return true; }
+      if (ARM && armListState() === "open") return true;
+    } catch (_) {}
+    return false;
+  }
   // returns why the tap belongs to the list that was just opened, or null when it is a real new tap
   function armCheck(path, actual) {
     if (!ARM) return null;
@@ -306,6 +355,37 @@
     const lab = ((tgt.getAttribute && tgt.getAttribute("aria-label")) || "") + " " + (tgt.innerText || tgt.textContent || "");
     if (/^\s*(\u00d7|\u2715|\u2716|x|close|back|cancel|done|\u5173\u95ed|\u95dc\u9589|\u8fd4\u56de|\u53d6\u6d88|\u5b8c\u6210|\u0437\u0430\u043a\u0440\u044b\u0442\u044c|\u043d\u0430\u0437\u0430\u0434|cerrar|volver|fermer|retour|schlie\u00dfen|zur\u00fcck)\s*$/i.test(lab)) return "the close button of the list";
     armClear(); return null;
+  }
+  // v40: some lists are a whole new VIEW (Huawei Country/Region, NerdWallet): the form with the opener is hidden or removed while the list is
+  // on screen. As long as the opener cannot be seen, EVERY tap is inside that list (index letter, search box, scrolling, a row, back) and is
+  // never a step - this does not depend on counting rows, so virtual / lazy lists cannot fool it. Overlays and dropdowns keep their opener on
+  // screen, so they never match and still go through the row rules (small list -> choice, long list -> skipped).
+  function armSig(el) {
+    try {
+      const cls = String(el.getAttribute("class") || "").split(/\s+/).filter(function (c) { return /^[A-Za-z_][\w-]*$/.test(c); }).slice(0, 3);
+      if (!cls.length) return "";
+      return el.tagName.toLowerCase() + "." + cls.map(function (c) { return (window.CSS && CSS.escape) ? CSS.escape(c) : c; }).join(".");
+    } catch (_) { return ""; }
+  }
+  function armHudLike(n) { try { return !!(n && n.closest && n.closest("[data-automation-hud]")); } catch (_) { return false; } }
+  // "open" = the opener cannot be seen (list view on top of / instead of the form); "closed" = it can; null = cannot tell
+  function armListState() {
+    try {
+      const o = ARM && ARM.el;
+      if (!o) return null;
+      if (o.isConnected) {
+        if (pdVisible(o)) return "closed";
+        const r = o.getBoundingClientRect(), cs = getComputedStyle(o);
+        return (r.width < 2 && r.height < 2) || cs.display === "none" || cs.visibility === "hidden" ? "open" : "closed";
+      }
+      // the page re-created its form: look for the same kind of element
+      if (ARM.sig) {
+        const c = document.querySelectorAll(ARM.sig);
+        for (let i = 0; i < c.length && i < 40; i++) if (pdVisible(c[i]) && !armHudLike(c[i])) return "closed";
+        return "open";
+      }
+    } catch (_) {}
+    return null;
   }
   let lastChoiceEl = null, lastChoiceAt = 0;   // v31: custom drop-down recorded as a "choice" step
   let lastWheelCol = null, lastWheelAt = 0;
@@ -688,6 +768,7 @@
         }
       }
     }
+    if (!lastRowsSearch && out.length >= 2 && listIsLongByChrome(opener)) lastRowsSearch = true;
     // v39: only the rows on screen are counted above, so a LONG list that scrolls the whole page (Huawei Country/Region, VK, NerdWallet)
     // looked like 6-9 rows with nothing to scroll. Rows that run to the bottom edge of the screen mean the list goes on: it scrolls.
     try {
@@ -1510,7 +1591,11 @@
     if (bare && msg.toLowerCase().indexOf(bare.toLowerCase()) !== -1) return msg;
     return msg + ": " + label;
   }
+  // v40: one finger tap reaches processEvent as pointerup AND touchend (and click). When the first one was a tap inside a list that closes
+  // the list, the later ones find the list gone and used to be recorded as a step of their own. Same place + a few ms = same tap.
+  let listGesture = { t: 0, x: -999, y: -999 };
   function ignore(msg, target) {
+    if (/list|dropdown|picker|option/i.test(msg)) listGesture = { t: Date.now(), x: lastTap.x, y: lastTap.y };
     S.ignored++;
     log(msg);
     toast(msg.replace(/^IGNORED \(/, "Skipped ("), "#6B7280", target);
@@ -1542,6 +1627,24 @@
       // v29: the tap on the frame element itself (the real tap is recorded inside the frame)
       if (path[0] && /^(IFRAME|FRAME)$/.test(path[0].tagName || "")) { S.ignored++; log("IGNORED (" + src + "): frame element"); return; }
 
+      if (src !== "focusin" && Date.now() - listGesture.t < 450 && Math.hypot(lastTap.x - listGesture.x, lastTap.y - listGesture.y) < 30) {
+        S.ignored++; log("IGNORED (" + src + "): same tap as the list pick just skipped"); return;
+      }
+      // v40: a list VIEW is open (the opener is hidden): nothing tapped now is a step
+      if (ARM && ARM.el && src !== "focusin") {
+        const st = armListState(), tnow = Date.now();
+        if (tnow - ARM.at > 90000) armClear();
+        else if (st === "open") {
+          ARM.skipAt = tnow;
+          try { const rt = armRow(path, ARM.el); if (rt) lastPickedText = rt.slice(0, 60); } catch (_) {}
+          ignore("IGNORED (" + src + "): inside the open list", path[0]); return;
+        } else if (st === "closed" && ARM.skipAt) {
+          // the click that closes the list arrives just after the list is gone: still the same gesture
+          if (tnow - ARM.skipAt < 350) { ignore("IGNORED (" + src + "): the tap that closed the list", path[0]); return; }
+          armClear();
+        }
+      }
+
       let wheel = null;
       try { wheel = wheelDetect(path, e); } catch (_) {}
       let actual = wheel ? wheel.col : resolveTarget(path);
@@ -1561,6 +1664,14 @@
             }
             if (!best) best = looksLikeDialPicker(actual);
             if (best) { actual = best; dialTrigger = true; }
+          } else if (atag0 === "input" && (actual.readOnly || !String(actual.value || "").trim())) {
+            // v40: the box that was hit is the empty / read-only <input> of the picker; the "+86" is a label drawn over it inside the same wrapper
+            const hh = selectHostOf(actual) || (actual.closest && actual.closest("[class*='select' i],[class*='dropdown' i],[class*='prefix' i],[class*='dial' i]"));
+            if (hh && hh !== actual) {
+              const ht = (hh.innerText || hh.textContent || "").replace(/\s+/g, " ").trim();
+              const hr = hh.getBoundingClientRect();
+              if (dialOnly(ht) && hr.width <= 260 && hr.height <= 120 && !hh.querySelector("input:not([readonly]):not([type='hidden'])") && nearPhoneInput(hh)) { actual = hh; dialTrigger = true; }
+            }
           }
         } catch (_) {}
       }
@@ -1670,7 +1781,13 @@
       }
       if (!wheel && PD) {
         const tapEl = path[0] || actual;
-        const inf = pdFind(tapEl) || pdFind(actual);
+        let inf = pdFind(tapEl) || pdFind(actual);
+        // v40: the popup root can be a whole page container (Huawei): the "Next" / "Use phone number" buttons live in it too. Only a ROW, the
+        // list's own search box / letter / close control, or a tap while the list view is open belongs to the list.
+        if (inf) {
+          const rowHit = inf.rows.some(function (r) { return r === tapEl || r.contains(tapEl); });
+          if (!rowHit && !armLoose(path, actual)) inf = null;
+        }
         if (inf) {
           try {
             const o = PD;

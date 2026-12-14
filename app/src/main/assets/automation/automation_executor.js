@@ -1992,7 +1992,9 @@
       // focus first: a box that only shows or accepts its value after it was focused (floating labels, "touched" state) needs it
       try { el.focus({ preventScroll: true }); } catch (_) {}
       setValue(keepPrefix); fireInput(el, null, "deleteContentBackward");
-      if (p.humanize && !keepPrefix && type !== "date" && type !== "datetime-local" && type !== "month") {
+      // v40: a date is written in ONE go. Typed letter by letter, the half-written "1", "15", "15 A" ... reach the page's date parser one after the
+      // other, and some pages (demoqa's react-datepicker) throw on them and the whole page turns white while the run says "Finished".
+      if (p.humanize && !keepPrefix && !isDob && type !== "date" && type !== "datetime-local" && type !== "month") {
         var cur = "";
         for (var i = 0; i < value.length; i++) { cur += value[i]; setValue(cur); fireInput(el, value[i], "insertText"); await sleep(50 + Math.random() * 80); }
       } else { setValue(value); fireInput(el, value, "insertText"); }
@@ -2024,6 +2026,11 @@
       // leave the box the way a person does: this is what makes a page commit the value into what it shows
       if (!isDob) { try { el.blur(); } catch (_) {} await sleep(150); }
       restoreIM();
+      if (!el.isConnected) {
+        var e3 = null; try { e3 = findElement(p); } catch (_) {}
+        if (!e3) return J({ ok: false, err: 'the page removed the box while it was being filled - its own script most likely crashed on "' + String(value).slice(0, 24) + '"' });
+        el = e3;
+      }
       var ok = el.value === value || sameEntered(el.value, value);
       return J(ok ? { ok: true } : { ok: false, err: 'value did not stick (page shows "' + String(el.value).slice(0, 24) + '", wanted "' + String(value).slice(0, 24) + '", input type ' + (type || "text") + ")" });
     } catch (e) { return J({ ok: false, err: describeError(e, el, "fill") }); }
