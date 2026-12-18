@@ -25,7 +25,7 @@
  *  - keyboard suppressed with inputmode=none before focus
  *  - top frame only
  */
-(function () {
+(function __ddgRecorderMain() {
   "use strict";
   // v37: never run inside anti-bot / captcha frames: injected code there makes Cloudflare Turnstile, hCaptcha, reCAPTCHA, Arkose,
   // DataDome, PerimeterX and eBay's bot check fail ("Verification failed", "Pardon our interruption")
@@ -146,6 +146,106 @@
   // The rows are counted as the largest group of repeated visible siblings (no class names). The control keeps ONE field id (FIDMAP):
   // opening it again re-uses that id, so the engine never makes a second step.
   const FIDMAP = new WeakMap();
+  // v41: what is needed to re-arm a dropdown's pick watcher when the SAME dropdown is opened again (its text now shows the chosen value, so it no longer looks like "State")
+  const PDREG = new WeakMap();
+  // v41: custom multi-select (a box of chips + a list: select2, react-select multi, "x Alaska x Arizona"...). The chips ARE the choice: every time they change the
+  // whole set is sent, so the step remembers all of them (a multi-choice field, whatever the length of the list).
+  const CHIP_CLS = /(chip|token|pill|multi-?value|selection__choice|search-choice|ms-tag|tag-item|(^|[\s_-])tag([\s_-]|$))/i;
+  const MULTIW = new Map();
+  // v41: a radio group is ONE field. 2-10 radios -> a choice (group name + the picked option, replaced when another one is tapped); a second tap in
+  // the same group is never a second step.
+  const RADIOREG = new WeakMap();
+  function radioLabel(r) {
+    try {
+      let t = "";
+      if (r.id) { const l = (r.ownerDocument || document).querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(r.id) : r.id) + '"]'); if (l) t = l.textContent; }
+      if (!t) { const l = r.closest && r.closest("label"); if (l) t = l.textContent; }
+      if (!t) { let n = r.nextSibling; while (n && !t) { if (n.nodeType === 3) t = n.textContent; else if (n.nodeType === 1 && n.tagName !== "INPUT" && n.tagName !== "BR") t = n.textContent; else if (n.nodeType === 1) break; n = n.nextSibling; } }
+      t = String(t || "").replace(/\s+/g, " ").trim();
+      return (t || r.value || r.getAttribute("aria-label") || "").slice(0, 60);
+    } catch (_) { return ""; }
+  }
+  function radioGroupInfo(r) {
+    try {
+      const name = r.getAttribute("name") || "";
+      if (!name) return null;
+      const scope = r.form || (r.getRootNode && r.getRootNode().querySelectorAll ? r.getRootNode() : document);
+      const list = Array.prototype.filter.call(scope.querySelectorAll('input[type="radio"]'), function (x) { return x.getAttribute("name") === name; });
+      if (list.length < 2) return null;
+      const first = list[0];
+      let root = first.parentElement;
+      for (let d = 0; root && d < 6; d++, root = root.parentElement) { if (list.every(function (x) { return root.contains(x); })) break; }
+      let label = "";
+      try {
+        const lg = first.closest && first.closest("fieldset");
+        if (lg && lg.querySelector("legend")) label = lg.querySelector("legend").textContent;
+        if (!label && root) { const rg = document.createRange(); rg.setStart(root, 0); rg.setEndBefore(first.closest("label") && root.contains(first.closest("label")) ? first.closest("label") : first); label = rg.toString(); }
+      } catch (_) {}
+      label = String(label || "").replace(/\s+/g, " ").trim().replace(/[:\uff1a]\s*$/, "").slice(0, 60);
+      if (!label) label = name.replace(/[_-]+/g, " ").slice(0, 60);
+      return { first: first, list: list, opts: list.map(radioLabel), picked: radioLabel(r), label: label };
+    } catch (_) { return null; }
+  }
+  function chipText(n) {
+    const t = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+    return t.replace(/^[\u00d7\u2715\u2716xX]\s+(?=\S)/, "").replace(/^[\u00d7\u2715\u2716]\s*/, "").replace(/\s*[\u00d7\u2715\u2716]$/, "").trim();
+  }
+  function collectChips(zone) {
+    const out = [];
+    try {
+      const all = zone.querySelectorAll("*");
+      for (let i = 0; i < all.length && i < 600; i++) {
+        const n = all[i];
+        if (n.tagName === "INPUT" || n.tagName === "OPTION" || n.tagName === "SCRIPT" || n.tagName === "STYLE") continue;
+        const t = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+        if (!t || t.length > 50 || n.children.length > 3) continue;
+        const cls = String(n.getAttribute("class") || "");
+        const glyph = /^[\u00d7\u2715\u2716]\s*\S/.test(t) || /\S\s*[\u00d7\u2715\u2716]$/.test(t);
+        if (!glyph && !CHIP_CLS.test(cls)) continue;
+        if (!pdVisible(n)) continue;
+        // innermost match only: a chip's own parts (its label, its x) are not more chips
+        let inner = false;
+        for (let c = 0; c < n.children.length; c++) { const ch = n.children[c], ct = (ch.textContent || "").trim(); if (ct && (CHIP_CLS.test(String(ch.getAttribute("class") || "")) || /^[\u00d7\u2715\u2716]\s*\S/.test(ct)) && ct.length > 1) { inner = true; break; } }
+        if (inner) continue;
+        const name = chipText(n);
+        if (name && name.length > 0 && out.indexOf(name) === -1) out.push(name);
+      }
+    } catch (_) {}
+    return out;
+  }
+  function multiZone(actual, ctlEl) {
+    let z = ctlEl && ctlEl.nodeType === 1 ? ctlEl : actual;
+    for (let d = 0, q = z; q && d < 4 && q !== document.body; d++, q = q.parentElement) {
+      if (/select|multi|tag|chosen|combobox|dropdown|token|choices/i.test(String(q.getAttribute("class") || "") + " " + String(q.getAttribute("role") || ""))) z = q;
+    }
+    return z;
+  }
+  function multiWatch(actual, reg) {
+    try {
+      const zone = multiZone(actual, reg.ctlEl);
+      if (!zone || zone === document.body) return;
+      if (MULTIW.has(reg.fid)) { try { MULTIW.get(reg.fid).stop(); } catch (_) {} }
+      let last = "", timer = null;
+      const check = function () {
+        try {
+          const chips = collectChips(zone);
+          if (!chips.length) return;
+          const js = JSON.stringify(chips);
+          if (js === last) return;
+          last = js;
+          const upd = { kind: "Update", op: "choice", makeChoice: true, fid: reg.fid, displayLabel: reg.displayLabel, label: reg.displayLabel, ariaLabel: reg.ariaLabel, placeholder: reg.placeholder,
+            cssSelector: reg.css, xpath: reg.xpath, frameHost: reg.frameHost, frameDepth: reg.frameDepth, chosen: js, seq: ++S.seq };
+          S.pending.set(upd.seq, { el: zone, label: "choice " + chips.join(", ") });
+          sendToBridge(upd, zone);
+        } catch (_) {}
+      };
+      const mo = new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(check, 300); });
+      mo.observe(zone, { childList: true, subtree: true, characterData: true });
+      const stop = function () { try { mo.disconnect(); } catch (_) {} clearTimeout(timer); MULTIW.delete(reg.fid); };
+      MULTIW.set(reg.fid, { stop: stop });
+      setTimeout(stop, 120000);
+    } catch (_) {}
+  }
   let PD = null, PDX = null;
   const PD_KEY = "__ddgPendingDropdown";
   function pdVisible(n) {
@@ -277,7 +377,10 @@
     } catch (_) {}
     try { sessionStorage.setItem(PD_KEY, JSON.stringify({ fid: fid, type: type, at: Date.now(), css: css || "", url: location.href })); } catch (_) {}
   }
-  try { const j0 = JSON.parse(sessionStorage.getItem(PD_KEY) || "null"); if (j0 && Date.now() - j0.at < 45000) PDX = j0; } catch (_) {}
+  // v41: that memory is for a list that opened a NEW page. It is only valid when this document was loaded after the tap (a recording that is
+  // started again on a page that is already open must not inherit it: a real tap on a form field was swallowed as "the list of the previous page").
+  function loadedAfter(tapAt) { try { return !(performance && performance.timeOrigin) || tapAt <= performance.timeOrigin + 1500; } catch (_) { return true; } }
+  try { const j0 = JSON.parse(sessionStorage.getItem(PD_KEY) || "null"); if (j0 && Date.now() - j0.at < 45000 && loadedAfter(j0.at)) PDX = j0; else if (j0) sessionStorage.removeItem(PD_KEY); } catch (_) {}
   let lastTextCap = null;   // v35: the last text box recorded (a year list's search box)
   // ===== v39: "the list I just opened" guard =====
   // Tapping a country / country-code / currency / state / city / choice control opens a list, and the NEXT tap is the pick that closes it
@@ -290,7 +393,7 @@
     try { sessionStorage.setItem(ARM_KEY, JSON.stringify({ at: ARM.at, type: type })); } catch (_) {}
   }
   function armClear() { ARM = null; try { sessionStorage.removeItem(ARM_KEY); } catch (_) {} }
-  try { const ja = JSON.parse(sessionStorage.getItem(ARM_KEY) || "null"); if (ja && Date.now() - ja.at < 60000) ARM = { el: null, type: ja.type, at: ja.at }; } catch (_) {}
+  try { const ja = JSON.parse(sessionStorage.getItem(ARM_KEY) || "null"); if (ja && Date.now() - ja.at < 60000 && loadedAfter(ja.at)) ARM = { el: null, type: ja.type, at: ja.at }; else if (ja) sessionStorage.removeItem(ARM_KEY); } catch (_) {}
   const ARM_POP = "[role=dialog],[role=listbox],[role=menu],[aria-modal=true],[class*=modal i],[class*=popup i],[class*=sheet i],[class*=drawer i],[class*=picker i],[class*=dropdown i],[class*=overlay i],[class*=listbox i],[class*=select i],[class*=country i],[class*=option i]";
   function armRow(path, opener) {
     for (let i = 0; i < path.length && i < 9; i++) {
@@ -464,18 +567,27 @@
     return true;
   }
 
-  function countMatches(sel) {
-    try { return document.querySelectorAll(sel).length; } catch (_) { return 0; }
+  function countMatches(sel, scope) {
+    try { return (scope || document).querySelectorAll(sel).length; } catch (_) { return 0; }
   }
 
   // ---- selectors ----
+  // v41: an element inside an open shadow root is written as "<host selector> >>> <selector inside the root>": document.querySelector can not see into the root,
+  // so the plain structural selector ("input:nth-of-type(2)") used to match nothing at replay ("field not found") or the wrong box.
   function getCssSelector(el) {
     if (!el || el.nodeType !== 1) return "";
+    try {
+      const rt = el.getRootNode && el.getRootNode();
+      if (rt && rt.host && rt !== document) return getCssSelector(rt.host) + " >>> " + cssIn(el, rt);
+    } catch (_) {}
+    return cssIn(el, document);
+  }
+  function cssIn(el, scope) {
     const tag = el.nodeName.toLowerCase();
 
     if (stableId(el.id)) {
       const s = "#" + CSS.escape(el.id);
-      if (countMatches(s) === 1) return s;
+      if (countMatches(s, scope) === 1) return s;
     }
 
     const attrs = ["data-testid", "data-test", "data-cy", "name", "aria-label", "title", "placeholder"];
@@ -483,7 +595,7 @@
       const v = el.getAttribute(a);
       if (v && v.length > 1 && v.length < 60 && !/\d{4,}/.test(v)) {
         const s = tag + "[" + a + '="' + CSS.escape(v) + '"]';
-        if (countMatches(s) === 1) return s;
+        if (countMatches(s, scope) === 1) return s;
       }
     }
 
@@ -491,11 +603,11 @@
     try {
       let anc = el.parentElement, hops = 0;
       while (anc && anc !== document.body && hops < 8) {
-        if (stableId(anc.id) && countMatches("#" + CSS.escape(anc.id)) === 1) {
+        if (stableId(anc.id) && countMatches("#" + CSS.escape(anc.id), scope) === 1) {
           const s1 = "#" + CSS.escape(anc.id) + " " + tag;
-          if (countMatches(s1) === 1) return s1;
+          if (countMatches(s1, scope) === 1) return s1;
           const ty = el.getAttribute("type");
-          if (ty) { const s2 = s1 + '[type="' + CSS.escape(ty) + '"]'; if (countMatches(s2) === 1) return s2; }
+          if (ty) { const s2 = s1 + '[type="' + CSS.escape(ty) + '"]'; if (countMatches(s2, scope) === 1) return s2; }
           break;
         }
         anc = anc.parentElement; hops++;
@@ -506,15 +618,16 @@
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
       let name = cur.nodeName.toLowerCase();
-      if (stableId(cur.id) && countMatches("#" + CSS.escape(cur.id)) === 1) {
+      if (stableId(cur.id) && countMatches("#" + CSS.escape(cur.id), scope) === 1) {
         path.unshift("#" + CSS.escape(cur.id));
         break;
       }
-      const parent = cur.parentElement;
+      const parent = cur.parentElement || ((scope !== document && cur.parentNode === scope) ? scope : null);
       if (!parent) break;
       const sibs = Array.from(parent.children).filter(function (c) { return c.nodeName === cur.nodeName; });
       if (sibs.length > 1) name += ":nth-of-type(" + (sibs.indexOf(cur) + 1) + ")";
       path.unshift(name);
+      if (parent === scope && scope !== document) break;
       cur = parent;
     }
     return path.join(" > ");
@@ -929,7 +1042,7 @@
       if (/\b(confirm|re-?\s?enter|re-?\s?type|repeat|verify|again)\b/.test(own + " " + context)) return "confirmPassword";
       return "password";
     }
-    if (type === "date") return "dob";
+    if (type === "date") return /\b(birth|dob|born|bday|birthday)\b|出生|生日|дата рождения|fecha de nacimiento|date de naissance|geburtsdatum|生年月日|생년월일/i.test(c) ? "dob" : "date";
     // v33: an e-mail box is an e-mail box, whatever its class / name / id say ("name" in "email-name" made it a full name)
     if (isTextInput && (type === "email" || ac === "email" || /^\s*e-?mail(\s+address)?\s*\*?\s*$/i.test(el.getAttribute("placeholder") || "") || /^\s*e-?mail(\s+address)?\s*\*?\s*$/i.test(el.getAttribute("aria-label") || ""))) return "email";
     {
@@ -960,12 +1073,21 @@
     const inheritedDob = /\b(dob|date of birth|birth date|birthday)\b/.test(freshContext);
     if (inheritedDob && /^\d{4}$/.test(optionText)) return "dobYear";
     if (inheritedDob && /\b(year|search year)\b/.test(own)) return "dobYear";
-    if (/\b(date\s*of\s*birth|birth\s*date|birthday|date\s*picker|calendar|bday|dob)\b/.test(c) || /出生|生日|дата рождения|fecha de nacimiento|date de naissance|geburtsdatum|生年月日|생년월일/.test(c) ||
+    if (/\b(date\s*of\s*birth|birth\s*date|birthday|bday|dob)\b/.test(c) || /出生|生日|дата рождения|fecha de nacimiento|date de naissance|geburtsdatum|生年月日|생년월일/.test(c) ||
         (/\b(year|month|day)\b/.test(c) && /\b(birth|dob|birthday)\b/.test(c))) {
       if (/\b(year|birth year)\b|出生年|год рождения|a[nñ]o de nacimiento|ann[eé]e de naissance|geburtsjahr/.test(own) || /^\d{4}$/.test(optionText)) return "dobYear";
       if (/\b(month|birth month)\b|出生月|месяц|\bmois\b|monat/.test(own)) return "dobMonth";
       if (/\b(day|birth day)\b/.test(own)) return "dobDay";
       return "dob";
+    }
+    // v41: dates that are NOT a birth date ("Date", "Start date", "dd/mm/yyyy", a date-time box) get their own types; birth dates stay dob
+    {
+      const dtxt = (own + " " + (el.getAttribute("placeholder") || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
+      const birthRx = /\b(birth|dob|born|bday|birthday)\b|出生|生日|дата рождения|fecha de nacimiento|date de naissance|geburtsdatum|生年月日|생년월일/i;
+      if (type === "datetime-local" || /\bdate\s*(\/|&|and|-)?\s*time\b|\bdatetime\b|日期时间|日時/.test(dtxt)) return birthRx.test(dtxt) ? "dob" : "datetime";
+      if ((isTextInput || tag === "input") && type !== "checkbox" && type !== "radio" &&
+          (/\b(date|calendar|check-?in|check-?out|arrival|departure|expiry|expiration)\b/.test(dtxt) || /(^|\s)(dd|mm|yyyy|yy)\s*[\/.-]\s*(dd|mm|yyyy|yy)/.test(dtxt) || /日期|дата|fecha|\bdatum\b/.test(dtxt)))
+        return birthRx.test(dtxt + " " + c) ? "dob" : "date";
     }
     if (type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch") {
       if (/\b(gender|sex|male|female)\b/.test(c)) return "gender";
@@ -1701,7 +1823,41 @@
           }
         } catch (_) {}
       }
-      if (!actual) { ignore("IGNORED (" + src + "): no interactive target, tapped " + describe(path[0]), path[0]); return; }
+      if (!actual) {
+        // v41: a field inside a CLOSED shadow root cannot be seen by page script: the tap lands on its host <div>. But the real input takes the focus, and the page
+        // reports the host as document.activeElement. That is the signal: record the host with the tapped POSITION; the replay taps there for real and types.
+        try {
+          const host = path[0] && path[0].nodeType === 1 ? path[0] : null;
+          if (host && host !== document.body && host !== document.documentElement && !host.shadowRoot && !/^(A|BUTTON|SELECT|TEXTAREA|INPUT|LABEL|SVG|IMG|P|SPAN|H[1-6])$/i.test(host.tagName)) {
+            const tp = (e && e.changedTouches && e.changedTouches[0]) || e;
+            const px = tp && tp.clientX != null ? tp.clientX : -1, py = tp && tp.clientY != null ? tp.clientY : -1;
+            setTimeout(function () {
+              try {
+                if (document.activeElement !== host || S.lastShadow && S.lastShadow.el === host && Date.now() - S.lastShadow.t < 1500) return;
+                const r = host.getBoundingClientRect();
+                if (px < 0 || r.width < 4 || r.height < 4) return;
+                const ax = Math.min(1, Math.max(0, (px - r.left) / r.width)), ay = Math.min(1, Math.max(0, (py - r.top) / r.height));
+                let lbl = (host.getAttribute("aria-label") || "").trim();
+                if (!lbl) { let pr = host.previousElementSibling; for (let k = 0; pr && k < 2 && !lbl; k++, pr = pr.previousElementSibling) lbl = (pr.innerText || pr.textContent || "").replace(/\s+/g, " ").trim(); }
+                if (!lbl && host.parentElement) lbl = (host.parentElement.innerText || "").replace(/\s+/g, " ").trim();
+                lbl = String(lbl || "").slice(0, 60);
+                let t2 = ""; try { t2 = classifyCore(host, lbl.toLowerCase(), lbl.toLowerCase(), lbl.toLowerCase()) || ""; } catch (_) {}
+                if (!t2 || t2 === "unknown" || t2 === "clickonly") t2 = "text";
+                const pl = {
+                  fid: FID_BASE + "-" + (++fidCounter), kind: "Field", tag: host.tagName.toLowerCase(), domType: "text", name: "", domId: host.id || "", placeholder: "", ariaLabel: host.getAttribute("aria-label") || "",
+                  role: "", autocomplete: "", contextLabel: lbl, cssSelector: getCssSelector(host) + " @@" + ax.toFixed(3) + "," + ay.toFixed(3), xpath: getXPath(host), looksLike: t2,
+                  frameHost: IS_TOP ? "" : frameKey(), frameDepth: IS_TOP ? 0 : frameDepth(), frameUrl: IS_TOP ? "" : String(location.href).slice(0, 200),
+                  displayLabel: lbl || "Field", wheel: false, chosen: "", buttonLabel: "", verified: true };
+                S.lastShadow = { el: host, t: Date.now() }; S.lastCap = { el: host, t: Date.now() }; S.captured++;
+                log("CAPTURED (closed shadow root at " + ax.toFixed(2) + "," + ay.toFixed(2) + "):", pl.tag, pl.displayLabel);
+                pl.seq = ++S.seq; S.pending.set(pl.seq, { el: host, label: pl.displayLabel });
+                sendToBridge(pl, host);
+              } catch (_) {}
+            }, 160);
+          }
+        } catch (_) {}
+        ignore("IGNORED (" + src + "): no interactive target, tapped " + describe(path[0]), path[0]); return;
+      }
       // Hidden / not-visible / grayed fields ARE recorded: the replay gives them a value and enables them. Only a plain
       // <input type=hidden> (no field a person could fill) and elements that are gone are skipped.
       if (!actual.isConnected || (actual.tagName === "INPUT" && (actual.type || "").toLowerCase() === "hidden")) { ignore("IGNORED (" + src + "): hidden input " + describe(actual), actual); return; }
@@ -1757,7 +1913,7 @@
         if (dateTrig) { inferredType = "dob"; lastChoiceEl = actual; lastChoiceAt = now; }
       }
       // a drop-down with options that matches no data type ("monthly volume"): the step re-picks what was chosen now
-      let isChoice = !wheel && tag === "select" && inferredType === "text";
+      let isChoice = !wheel && tag === "select" && (inferredType === "text" || (actual.options && actual.options.length === 1));
       // v31: a custom (non-native) drop-down with no data type of its own ("Expertise": Beginner / Intermediate / Expert)
       let customChoice = false;
       if (!wheel && !isChoice && tag !== "select" && !isTextField(actual) && !dialTrigger && (inferredType === "text" || inferredType === "unknown" || inferredType === "") &&
@@ -1765,6 +1921,19 @@
           !/\b(menu|navigation|nav|toggle|hamburger|more|options?\s*menu|account)\b/i.test((actual.getAttribute("aria-label") || "") + " " + (actual.getAttribute("class") || "")) && actual.getAttribute("aria-haspopup") !== "menu") {
         isChoice = true; customChoice = true;
       }
+      const rgi = (!wheel && tag === "input" && type === "radio") ? radioGroupInfo(actual) : null;
+      const radioChoice = !!rgi && inferredType !== "gender" && rgi.opts.length >= 2 && rgi.opts.length <= 10;
+      if (rgi && RADIOREG.has(rgi.first)) {
+        const rr = RADIOREG.get(rgi.first);
+        if (rr.choice) {
+          const picked = rgi.picked;
+          const upd = { kind: "Update", op: "choice", makeChoice: true, fid: rr.fid, displayLabel: rr.label, label: rr.label, ariaLabel: "", placeholder: "", cssSelector: rr.css, xpath: rr.xpath, frameHost: rr.frameHost, frameDepth: rr.frameDepth, chosen: picked, seq: ++S.seq };
+          S.pending.set(upd.seq, { el: actual, label: "choice " + picked });
+          sendToBridge(upd, actual);
+        } else ignore("IGNORED (" + src + "): same radio group", actual);
+        return;
+      }
+      if (radioChoice) isChoice = true;
       // v38: a tap inside the popup the pending dropdown opened (row, search box, index, close) is part of that dropdown, never a step
       if (!wheel && !PD && PDX) {
         // the list opened on a NEW page (nerdwallet): the field was remembered across the navigation
@@ -1942,10 +2111,33 @@
       const chosenNow = function (sel) {
         try {
           if (sel.tagName !== "SELECT") return (sel.innerText || sel.textContent || sel.value || "").replace(/\s+/g, " ").trim().slice(0, 90);
+          if (sel.multiple) {   // v41: every picked option, not only the first one
+            const all = Array.prototype.filter.call(sel.options, function (x) { return x.selected; }).map(function (x) { return (x.text || x.label || x.value || "").replace(/\s+/g, " ").trim().slice(0, 90); }).filter(Boolean);
+            return all.length ? JSON.stringify(all) : "";
+          }
           const o = sel.options[sel.selectedIndex]; return o ? (o.text || o.label || o.value || "").replace(/\s+/g, " ").trim().slice(0, 90) : "";
         } catch (_) { return ""; }
       };
       const ddKey = wheel ? actual : dropdownKey(actual);
+      // v41: the same dropdown opened again (to change its pick): NOT a new step. The next pick replaces the choice of the step it already has.
+      if (!wheel && PDREG.has(ddKey) && tag !== "select") {
+        const rg = PDREG.get(ddKey);
+        try {
+          let ctl2 = "";
+          for (let q = actual, d = 0; q && d < 4 && q !== document.body; d++, q = q.parentElement) {
+            const tx = (q.innerText || q.textContent || q.value || "").replace(/\s+/g, " ").trim();
+            if (tx && tx.length <= 40) { ctl2 = tx; break; }
+            if (tx.length > 40) break;
+          }
+          pdStart(actual, rg.host, rg.fid, rg.type, ctl2, rg.css);
+          PD.ctlEl = rg.ctlEl; PD.key = ddKey; PD.css = rg.css; PD.xpath = rg.xpath; PD.frameHost = rg.frameHost; PD.frameDepth = rg.frameDepth;
+          PD.displayLabel = rg.displayLabel; PD.ariaLabel = rg.ariaLabel; PD.placeholder = rg.placeholder;
+          armPick(actual, rg.type);
+          multiWatch(actual, rg);
+          lastPickerEl = actual; lastPickerAt = now; lastPickerType = rg.type;
+        } catch (_) {}
+        ignore("IGNORED (" + src + "): same dropdown opened again - the next pick replaces its choice", actual); return;
+      }
       const ddKnown = !wheel && !isDatePart && (tag === "select" || /^(countryCode|country|state|city|currency)$/.test(String(inferredType || ""))) &&
         (!isTextField(actual) || !!selectHostOf(actual) || actual.readOnly || inferredType === "countryCode");
       const fidNow = FIDMAP.get(ddKey) || (FID_BASE + "-" + (++fidCounter));
@@ -1974,12 +2166,13 @@
         frameHost: IS_TOP ? "" : frameKey(),
         frameDepth: IS_TOP ? 0 : frameDepth(),
         frameUrl: IS_TOP ? "" : String(location.href).slice(0, 200),
-        displayLabel: niceLabel(actual, label) || "Element",
+        displayLabel: (radioChoice ? rgi.label : niceLabel(actual, label)) || "Element",
         wheel: !!wheel,
-        chosen: isChoice ? chosenNow(actual) : "",
+        chosen: isChoice ? (radioChoice ? rgi.picked : chosenNow(actual)) : "",
         buttonLabel: kind === "ClickNext" ? (shortCaption(label, path[0]) || "Button") : "",
         verified: true,
       };
+      if (rgi) { try { RADIOREG.set(rgi.first, { fid: payload.fid, choice: radioChoice, label: payload.displayLabel, css: payload.cssSelector, xpath: payload.xpath, frameHost: payload.frameHost, frameDepth: payload.frameDepth }); } catch (_) {} }
       // v30: tap + the focus it causes (or a second event for the same tap) are one step
       if (!wheel && S.lastCap && S.lastCap.el === actual && Date.now() - S.lastCap.t < 1500) { S.ignored++; log("IGNORED (" + src + "): same control just recorded"); return; }
       S.lastCap = { el: actual, t: Date.now() };
@@ -2006,6 +2199,7 @@
           pdStart(actual, hostEl0 || ddKey, payload.fid, inferredType, ctl, payload.cssSelector);
           PD.ctlEl = ctlEl; PD.key = ddKey; PD.css = payload.cssSelector; PD.xpath = payload.xpath; PD.frameHost = payload.frameHost; PD.frameDepth = payload.frameDepth;
           PD.displayLabel = payload.displayLabel; PD.ariaLabel = payload.ariaLabel; PD.placeholder = payload.placeholder;
+          try { const rg0 = { host: hostEl0 || ddKey, fid: payload.fid, type: inferredType, ctlEl: ctlEl, css: payload.cssSelector, xpath: payload.xpath, frameHost: payload.frameHost, frameDepth: payload.frameDepth, displayLabel: payload.displayLabel, ariaLabel: payload.ariaLabel, placeholder: payload.placeholder }; PDREG.set(ddKey, rg0); multiWatch(actual, rg0); } catch (_) {}
         }
       } catch (_) {}
       try {
@@ -2398,7 +2592,29 @@
     };
 
     g.__automationRecorderInstalled = true;
-    setTimeout(function () { toast("Recorder " + VERSION + (IS_TOP ? "" : " (frame " + frameKey() + ")") + " ready", "#2563EB", null); }, 400);
+    // v41: frames that were ALREADY on the page when recording started never got the recorder (it is only injected into documents that load afterwards),
+    // so nothing typed or tapped inside them was seen (letcode "Frame": 0 steps). The top page now puts the recorder into every frame it is allowed to
+    // reach (same origin, any depth); a frame from another origin cannot be reached this way.
+    if (IS_TOP) {
+      try {
+        const SRC = "(" + __ddgRecorderMain.toString() + ")();";
+        const sweep = function (w, depth) {
+          try {
+            const frs = w.document.querySelectorAll("iframe,frame");
+            for (let i = 0; i < frs.length && i < 30; i++) {
+              let cw = null;
+              try { cw = frs[i].contentWindow; void cw.document.readyState; } catch (_) { continue; }
+              if (!cw || !cw.document || cw.document.readyState === "uninitialized") continue;
+              if (!cw.__automationRecorderInstalled) { try { cw.eval(SRC); } catch (_) {} }
+              if (depth < 3) sweep(cw, depth + 1);
+            }
+          } catch (_) {}
+        };
+        sweep(window, 0);
+        let sweeps = 0; const swIv = setInterval(function () { sweep(window, 0); if (++sweeps > 40) clearInterval(swIv); }, 1500);
+      } catch (_) {}
+    }
+    // (the blue "Recorder ... ready" toast was debug noise on every page and frame: log only)
     if (!IS_TOP) { try { window.top.postMessage({ __ddgRec: "hello" }, "*"); } catch (_) {} }
     log("Recorder " + VERSION + " installed readyState=" + document.readyState + " url=" + location.href);
   } catch (err) {

@@ -109,7 +109,10 @@
     try {
       var r = el.getBoundingClientRect(), vh = window.innerHeight || 800;
       if (r.width === 0 && r.height === 0) return;
-      if (r.top < 0.12 * vh || r.bottom > 0.62 * vh) { el.scrollIntoView({ block: "center", inline: "nearest" }); await sleep(220); }
+      // v41: the band is the part of the screen the HUD leaves free (safeBand), not a fixed 12%-62%: with the HUD on top a box at 20% was
+      // "inside the band" but hidden behind the HUD, and every path that returned before this call never scrolled at all
+      var band = safeBand(), cy = r.top + r.height / 2, vw = window.innerWidth || 9999;
+      if (cy < band.lo || cy > band.hi || r.top < 0 || r.bottom > vh || r.left < 0 || r.right > vw) { el.scrollIntoView({ block: "center", inline: "nearest" }); await sleep(220); }
     } catch (_) {}
   }
   // An input event the way a keyboard makes it (InputEvent with inputType / data): frameworks that look at event.inputType or
@@ -249,6 +252,7 @@
     return st !== null ? st === want : checkSig(el) !== s0;
   }
   async function setChecked(el, want, p) {
+    try { await bringIntoView(el); } catch (_) {}
     var s0 = checkSig(el);
     if (stateOf(el) === want) return { ok: true, via: "already set" };
     var inp = boxInput(el);
@@ -305,10 +309,28 @@
     for (var i = 0; i < cands.length; i++) if (ok(cands[i][0], cands[i][1])) return { x: cands[i][0], y: cands[i][1] };
     return null;
   }
+  // v41: "host selector >>> selector inside its open shadow root" (written by the recorder for fields inside shadow DOM)
+  function queryCss(css) {
+    css = String(css || "");
+    if (css.indexOf(" >>> ") < 0) return document.querySelector(css);
+    var segs = css.split(" >>> "), roots = [document];
+    for (var i = 0; i < segs.length; i++) {
+      var next = [];
+      for (var r = 0; r < roots.length; r++) {
+        var n = null; try { n = roots[r].querySelector(segs[i]); } catch (_) {}
+        if (!n) continue;
+        if (i === segs.length - 1) return n;
+        if (n.shadowRoot) next.push(n.shadowRoot);
+      }
+      roots = next;
+      if (!roots.length) return null;
+    }
+    return null;
+  }
   function findElement(p) {
     var tries = [
-      function () { return p.id ? document.getElementById(p.id) : null; },
-      function () { return p.css ? document.querySelector(p.css) : null; },
+      function () { return p.id ? (document.getElementById(p.id) || (String(p.css || "").indexOf(" >>> ") < 0 ? deepAll('[id="' + String(p.id).replace(/"/g, '\\"') + '"]')[0] : null)) : null; },
+      function () { return p.css ? queryCss(p.css) : null; },
       function () { return p.xpath ? document.evaluate(p.xpath, document, null, 9, null).singleNodeValue : null; },
       function () { return p.name ? document.getElementsByName(p.name)[0] : null; }
     ];
@@ -654,7 +676,40 @@
     dispatch(sel, "input"); dispatch(sel, "change");
     return sel.selectedIndex === opt.index;
   }
+  // v41: a multi-select step keeps ALL picked values as a JSON list: ["JavaScript","Python"]
+  function parseMulti(w) {
+    var t = String(w == null ? "" : w).trim();
+    if (t.charAt(0) === "[" && t.charAt(t.length - 1) === "]") {
+      try { var a = JSON.parse(t); if (Array.isArray(a)) return a.map(function (x) { return String(x).trim(); }).filter(Boolean); } catch (_) {}
+    }
+    return t ? [t] : [];
+  }
+  function fillMultiSelect(el, p) {
+    var list = parseMulti(p.wanted), chosen = [], missing = [];
+    for (var i = 0; i < list.length; i++) {
+      var hit = bestOption(el, Object.assign({}, p, { wanted: list[i] }));
+      if (hit) chosen.push(hit.opt); else missing.push(list[i]);
+    }
+    if (!chosen.length) return { ok: false, err: "no option matches " + list.join(", ") + " (" + selectOptionSample(el) + ")" };
+    for (var k = 0; k < el.options.length; k++) { var o = el.options[k]; try { o.selected = chosen.indexOf(o) >= 0; } catch (_) {} }
+    dispatch(el, "input"); dispatch(el, "change");
+    var sel = Array.prototype.filter.call(el.options, function (o) { return o.selected; }).length;
+    return sel === chosen.length && !missing.length ? { ok: true, via: "multi-select" } : { ok: false, err: missing.length ? "no option matches " + missing.join(", ") : "multi-select would not change" };
+  }
+  // a custom multi-select (chips + a list): open it and pick every wanted value, one after the other
+  async function chooseCustomAny(el, p) {
+    var ws = parseMulti(p.wanted);
+    if (ws.length <= 1) return chooseCustom(el, ws.length ? Object.assign({}, p, { wanted: ws[0] }) : p);
+    var last = { ok: true };
+    for (var i = 0; i < ws.length; i++) {
+      last = await chooseCustom(el, Object.assign({}, p, { wanted: ws[i] }));
+      if (!last || last.ok === false) return last || { ok: false, err: "could not pick " + ws[i] };
+      await sleep(300);
+    }
+    return last;
+  }
   function fillSelect(el, p) {
+    if (el.multiple) return fillMultiSelect(el, p);
     var hit = bestOption(el, p), via = "recorded select";
     if (!hit && !datePart(p)) {
       // The recorded select may be a different one than the page uses now: look for a select that has the option.
@@ -1259,6 +1314,7 @@
     return z(d.d) + sep + z(d.m) + sep + d.y;
   }
   async function fillDateViaPopup(el, p) {
+    try { await bringIntoView(el); } catch (_) {}
     var d = parseDate(String(p.wanted || ""));
     if (!d) return { ok: false, err: 'cannot read "' + p.wanted + '" as a date (use DD/MM/YYYY, YYYY-MM-DD or 15 Aug 1999)' };
     var root = calRoot();
@@ -1403,6 +1459,7 @@
   }
 
   async function chooseCustom(el, p) {
+    try { await bringIntoView(el); } catch (_) {}
     await bringIntoView(el);
     var wanted = String(p.wanted || "");
     if (!wanted) return { ok: false, err: noData(p) };
@@ -1463,7 +1520,12 @@
       if (checkDone(ce, pk.want, pk.s0) || (inp2 && inp2.checked === pk.want)) return J({ ok: true, via: "set checked" });
       return J({ ok: false, err: "a real tap did not change the checkbox" });
     }
-    if (settled(pk.p, pk.found, pk.box, pk.sig0)) return J({ ok: true, via: "real tap" });
+    // v41: one look 300 ms after the tap was too early for a list that is a whole page (NerdWallet): the form is only back a moment later, and until then
+    // the finder returned some other control ("back-action") and the run failed although the field then showed the right country. Look for up to ~3.5 s.
+    for (var sv = 0; sv < 12; sv++) {
+      if (settled(pk.p, pk.found, pk.box, pk.sig0)) return J({ ok: true, via: "real tap" });
+      await sleep(300);
+    }
     var live = findElement(pk.p);
     return J({ ok: false, err: 'a real tap on "' + pk.label + '" did not change the field (it shows "' + (live ? text(live).slice(0, 20) : "?") + '")' });
   }
@@ -1666,6 +1728,7 @@
   }
 
   async function chooseWheel(col, p) {
+    try { await bringIntoView(col); } catch (_) {}
     var dp = datePart(p);
     if (!g.__ddgWheel || g.__ddgWheel.col !== col) g.__ddgWheel = { col: col, lastCenter: null, stuck: 0, synthDead: false, flip: false, swipes: 0, lastDist: null, gain: 1, lastReq: null, lastCur: null, sign: 0, rowH: 0, noMove: 0, rounds: 0, okHits: 0, lastNom: null, hist: [], cyc: 0, gainSmall: 0 };
     var W = g.__ddgWheel;
@@ -1898,16 +1961,25 @@
     return null;
   }
   async function fill(p) {
+    var posM = String(p.css || "").match(/\s@@([\d.]+),([\d.]+)$/);   // v41: "css @@0.42,0.55" = a field behind a closed shadow root, tapped at that position
+    if (posM) p = Object.assign({}, p, { css: String(p.css).replace(posM[0], "") });
     var started = Date.now(), el = null;
     while (Date.now() - started < ELEMENT_WAIT_MS && !el) { el = findElement(p); if (!el) await sleep(250); }
     if (!el) return J({ ok: false, err: "field not found" });
+    try { await bringIntoView(el); } catch (_) {}
+    if (posM) {
+      // v41: the field is behind a closed shadow root: page script cannot reach it. Ask for a REAL tap at the recorded position; the app then types the text.
+      var pr = el.getBoundingClientRect(), vv = window.visualViewport;
+      return J({ ok: false, stage: "typeat", native: { x: pr.left + pr.width * parseFloat(posM[1]), y: pr.top + pr.height * parseFloat(posM[2]), dpr: window.devicePixelRatio || 1,
+        vx: vv ? vv.offsetLeft : 0, vy: vv ? vv.offsetTop : 0, vs: vv ? vv.scale : 1 } });
+    }
     try { await ensureEnabled(el); } catch (_) {}
     try {
       var tag = lower(el.tagName), type = lower(el.type), wanted = String(p.wanted == null ? "" : p.wanted);
       // a radio group recorded as one "gender" step: tick the option the DATA names ("Female"), not only the one tapped while recording
       if (lower(el.type) === "radio" && wanted && !/^(true|false|1|0|on|off)$/i.test(wanted.trim())) {
         var alt = radioByValue(el, wanted);
-        if (alt) el = alt;
+        if (alt) { el = alt; try { await bringIntoView(el); } catch (_) {} }
       }
       if (checkLike(el) || /checkbox$/.test(lower(p.fieldType || ""))) {
         // ticking a box (terms, newsletter...) needs no stored data
@@ -1918,14 +1990,14 @@
       // react-select style box: the recorded element is the tiny / read-only <input> inside the control. Typing into it does
       // nothing: open the control (mouse-down) and pick the option.
       var cb = comboHost(el);
-      if (cb) { el = cb; await ensureEnabled(el); return J(await chooseCustom(el, p)); }
+      if (cb) { el = cb; try { await bringIntoView(el); } catch (_) {} await ensureEnabled(el); return J(await chooseCustomAny(el, p)); }
       // A country-code step that landed on the phone / e-mail box itself (the page swapped its layout after typing: Binance shows the
       // "+91" picker NEXT to the number): never type the code into the number, find the picker beside it and use that.
       if (p.fieldType === "countrycode" && (tag === "input" || tag === "textarea") && !el.readOnly &&
           !/^\s*\+?\s*\d{1,4}\s*$/.test(String(el.value || ""))) {
         var trig = null; try { trig = findDialTrigger(); } catch (_) {}
         if (!trig) { try { trig = dialTriggerNear(el); } catch (_) {} }
-        if (trig && trig !== el) { el = trig; await ensureEnabled(el); return J(await chooseCustom(el, p)); }
+        if (trig && trig !== el) { el = trig; try { await bringIntoView(el); } catch (_) {} await ensureEnabled(el); return J(await chooseCustom(el, p)); }
         return J({ ok: false, err: "country-code picker not visible (the phone box is not split yet)" });
       }
       await bringIntoView(el);
@@ -1934,7 +2006,7 @@
       if (/^dob/.test(p.fieldType || "") && !isNative && !datePart(p)) return J(await fillDateViaPopup(el, p));
       var isCustom = !isNative || el.matches(CUSTOM_SEL) ||
         (tag === "input" && !/^dob/.test(p.fieldType || "") && (el.readOnly || /^(combobox|button)$/.test(lower(el.getAttribute("role"))) || el.hasAttribute("aria-haspopup")));
-      if (isCustom) return J(await chooseCustom(el, p));
+      if (isCustom) return J(await chooseCustomAny(el, p));
       if (!wanted) return J({ ok: false, err: noData(p) });
 
       if (type === "checkbox" || type === "radio") {
@@ -1951,13 +2023,15 @@
       var win = el.ownerDocument.defaultView;
       function setValue(v) { if (!nativeValueSet(el, v)) throw new Error("could not write a value into <" + tag + ">"); }
 
-      var isDob = /^dob/.test(p.fieldType);
+      var isDate = /^date(time)?\d*$/.test(String(p.fieldType || "").toLowerCase());
+      var isDob = /^dob/.test(p.fieldType) || isDate;
       var value = wanted;
+      var wantedDate = String(wanted).replace(/[\sT]+\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\s*$/i, "");   // a date-time keeps its time apart
       if (type === "date" || type === "datetime-local" || type === "month") {
-        var d = parseDate(wanted);
+        var d = parseDate(wantedDate);
         if (!d) return J({ ok: false, err: 'cannot read "' + wanted + '" as a date (use DD/MM/YYYY, YYYY-MM-DD or 15 Aug 1999)' });
         value = d.y + "-" + pad(d.m) + "-" + pad(d.d);
-        if (type === "datetime-local") value += "T00:00";
+        if (type === "datetime-local") { var tm = String(wanted).match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i); var hh = tm ? +tm[1] : 0; if (tm && tm[3]) { var pm = /pm/i.test(tm[3]); if (pm && hh < 12) hh += 12; if (!pm && hh === 12) hh = 0; } value += "T" + pad(hh) + ":" + (tm ? tm[2] : "00"); }
         if (type === "month") value = d.y + "-" + pad(d.m);
       } else if (datePart(p)) {
         // a single month/day/year text box: write just that part
@@ -1966,9 +2040,12 @@
         value = dpt.kind === "y" ? String(dpt.n) : (padTo ? pad(dpt.n) : String(dpt.n));
         if (dpt.kind === "y" && el.maxLength === 2) value = String(dpt.n).slice(-2);
       } else if (isDob) {
-        var pd = parseDate(wanted);
+        var pd = parseDate(wantedDate);
         var shaped = pd ? (formatForPlaceholder(pd, el.getAttribute("placeholder") || "") || formatLikeSample(pd, el.value)) : null;
         if (shaped) value = shaped;
+        // a date-time text box: the time of the data goes after the date
+        var tm2 = String(wanted).match(/(\d{1,2}):(\d{2})/);
+        if (shaped && tm2 && /^datetime/i.test(String(p.fieldType || "")) && !/:/.test(shaped)) value = shaped + " " + pad(+tm2[1]) + ":" + tm2[2];
       }
 
       // v39: a phone box that is ALSO the country-code box (VK ID: "+353" is in it after the code step). Clearing it and typing the number

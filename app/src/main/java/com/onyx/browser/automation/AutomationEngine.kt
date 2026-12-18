@@ -86,10 +86,10 @@ object AutomationEngine {
     private const val PAGE_READY_TIMEOUT_MS = 20_000L
     private const val PAGE_READY_POST_MS = 1_000L
 
-    private val DYNAMIC_FIELDS = setOf("email", "emailmobile", "confirmemail", "phone", "confirmphone", "username", "otp", "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday")
+    private val DYNAMIC_FIELDS = setOf("email", "emailmobile", "confirmemail", "phone", "confirmphone", "username", "otp", "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
 
     // Picker-style controls that must always be recorded as Field steps, never as ClickNext.
-    private val FORCE_FIELD_TYPES = setOf("country", "countrycode", "currency", "state", "dob", "dobyear", "dobmonth", "dobday")
+    private val FORCE_FIELD_TYPES = setOf("country", "countrycode", "currency", "state", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
     /** Types the recorder knows but FieldTypeMapper may not: they are kept as they are instead of becoming "Assign". */
     private val PASS_THROUGH_TYPES = setOf("website", "company", "choice", "checkbox")
 
@@ -784,10 +784,37 @@ object AutomationEngine {
         }
     }
 
+    /** Types into whatever text field has the focus (after a real tap), the way a keyboard would: used for fields the page cannot reach. */
+    private suspend fun nativeType(webView: WebView, text: String): Boolean = withContext(kotlinx.coroutines.Dispatchers.Main) {
+        try {
+            webView.requestFocus()
+            val ic = webView.onCreateInputConnection(android.view.inputmethod.EditorInfo()) ?: return@withContext false
+            ic.commitText(text, 1)
+            hideKeyboard(webView)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "nativeType failed: ${e.message}")
+            false
+        }
+    }
+
     private suspend fun runFieldStep(webView: WebView, step: RecordedStep, value: String, humanize: Boolean): JSONObject {
         val host = frameHostOf(step)
         var verifyHost = host
         var res = execStep(webView, "fill", fillParams(step, value, humanize), host)
+
+        // 0) A field behind a closed shadow root: page script cannot reach it. Tap its recorded position for real, then type the text natively.
+        if (!res.optBoolean("ok", false) && res.optString("stage") == "typeat") {
+            val spot = res.optJSONObject("native")
+            if (spot != null && nativeTap(webView, spot)) {
+                delay(500)
+                res = if (nativeType(webView, value)) JSONObject().put("ok", true).put("via", "typed at the recorded position")
+                else JSONObject().put("ok", false).put("err", "tapped the field at its recorded position but nothing took the text (no field got the focus)")
+            } else {
+                res = JSONObject().put("ok", false).put("err", "could not tap the field at its recorded position")
+            }
+            return res
+        }
 
         // 1) The trigger of a custom list ignored dispatched clicks (the list never opened): tap it for real, then pick.
         if (!res.optBoolean("ok", false) && res.optString("stage") == "open") {
@@ -1789,9 +1816,9 @@ object AutomationEngine {
                 if (target == null || chosen.isBlank()) { ackRecorder(seq, false, "no choice step to update"); return }
                 hudRecordedSteps = hudRecordedSteps.map {
                     if (it.id != target.id) it
-                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen, displayLabel = sanitizeString("Choose $chosen", 100))
+                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen, displayLabel = sanitizeString(choiceTitle(chosen), 100))
                     else it.copy(kind = StepKind.Field, fieldType = "choice", buttonLabel = chosen, verified = true,
-                        displayLabel = sanitizeString("Choose $chosen", 100))
+                        displayLabel = sanitizeString(choiceTitle(chosen), 100))
                 }
                 ackRecorder(seq, true, "choice: $chosen")
                 return
@@ -1913,7 +1940,7 @@ object AutomationEngine {
                 plainType == "website" -> "Website Input"
                 plainType == "company" -> "Company Input"
                 plainType == "checkbox" -> FieldTypeMapper.fieldRowLabel("checkbox", obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
-                plainType == "choice" -> "Choose " + chosenNow.ifBlank { choiceLabel(obj, chosenNow) }
+                plainType == "choice" -> if (chosenNow.isBlank()) "Choose " + choiceLabel(obj, chosenNow) else choiceTitle(chosenNow)
                 else -> FieldTypeMapper.fieldRowLabel(plainType, obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
             }
             if (ordinal in 2..9 && stepKind == StepKind.Field && plainType != "choice" && plainType != "checkbox") {
@@ -1960,6 +1987,19 @@ object AutomationEngine {
     }
 
     /** "Expertise Beginner Intermediate Expert" (a drop-down's whole text) -> "Expertise". */
+    /** "Choose Haryana"; a multi-select keeps its picks as a JSON list ["A","B"] and is shown as "Choose A, B". */
+    private fun choiceTitle(chosen: String): String {
+        val t = chosen.trim()
+        if (t.startsWith("[") && t.endsWith("]")) {
+            try {
+                val a = org.json.JSONArray(t)
+                val names = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
+                if (names.isNotEmpty()) return "Choose " + names.joinToString(", ")
+            } catch (_: Exception) {}
+        }
+        return "Choose $chosen"
+    }
+
     private fun choiceLabel(obj: JSONObject, chosen: String): String {
         var l = obj.optString("displayLabel", "").replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_-]+"), " ").trim()
         if (chosen.isNotBlank()) {

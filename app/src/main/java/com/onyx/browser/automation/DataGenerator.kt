@@ -32,6 +32,8 @@ object DataGenerator {
         GenType("dobday", "Birth day"),
         GenType("dobmonth", "Birth month"),
         GenType("dobyear", "Birth year"),
+        GenType("date", "Date"),
+        GenType("datetime", "Date & time"),
         GenType("company", "Company"),
         GenType("website", "Website"),
         GenType("jobtitle", "Job title"),
@@ -138,6 +140,8 @@ object DataGenerator {
         "dobday" -> int(1, 28).toString()
         "dobmonth" -> int(1, 12).toString()
         "dobyear" -> (Calendar.getInstance().get(Calendar.YEAR) - int(a.toIntOrNull() ?: 18, b.toIntOrNull() ?: 40)).toString()
+        "date" -> soonDate()
+        "datetime" -> soonDate() + " " + String.format(java.util.Locale.ROOT, "%02d:%02d", int(8, 20), pick(listOf(0, 15, 30, 45)))
         "company" -> pick(COMPANY_A) + " " + pick(COMPANY_B)
         "website" -> pick(WORDS) + pick(WORDS).take(4) + (a.ifBlank { ".com" }.let { if (it.startsWith(".")) it else ".$it" })
         "jobtitle" -> pick(JOBS)
@@ -205,6 +209,12 @@ object DataGenerator {
         val month = int(1, 12)
         val day = int(1, daysIn(month, year))
         return String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", day, month, year)
+    }
+    /** a date in the coming month, dd/MM/yyyy: for "Start date", "Check-in", "Date" and similar boxes that are not a birth date */
+    private fun soonDate(): String {
+        val c = Calendar.getInstance()
+        c.add(Calendar.DAY_OF_MONTH, int(1, 30))
+        return String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1, c.get(Calendar.YEAR))
     }
     private fun daysIn(month: Int, year: Int): Int = when (month) {
         2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28

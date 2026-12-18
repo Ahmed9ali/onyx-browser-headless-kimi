@@ -74,7 +74,7 @@ data class ActiveAutomationProfile(
 
         // 3. Fuzzy matching is unsafe for semantically distinct selectors such as
         // country vs country-code and DOB vs birth-year. Keep those exact-only.
-        val exactOnlyTypes = setOf("country", "countrycode", "dob", "dobyear", "dobmonth", "dobday")
+        val exactOnlyTypes = setOf("country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
         if (normalizedType !in exactOnlyTypes && ordinal <= 1) {
             val fuzzyMatch = fields.entries.firstOrNull {
                 it.value.isNotBlank() && it.key.isNotBlank() &&
@@ -109,7 +109,7 @@ data class ActiveAutomationProfile(
             "subject" -> fields["subject"] ?: fields["message"] ?: fields["text"]
             // Never substitute generic text for structured selectors. A country
             // name, dial code, and birth-year value must come from their own pool.
-            "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday" -> null
+            "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime" -> null
             "text" -> {
                 if (tag == "textarea") {
                     fields["message"] ?: fields["text"] ?: fields["subject"]
