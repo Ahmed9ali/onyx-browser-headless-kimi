@@ -38,6 +38,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import com.onyx.browser.automation.email.EmailVerificationHandler
+import com.onyx.browser.automation.email.MailTmProvider
+import com.onyx.browser.automation.email.OtpResult
+import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -691,7 +695,9 @@ object AutomationEngine {
     private suspend fun execStep(webView: WebView, kind: String, params: JSONObject, frameHost: String?): JSONObject {
         ensureExecutor(webView)
         val body = "return await window.__ddgExec.run(${JSONObject.quote(kind)}, $params, ${JSONObject.quote(frameHost ?: "")});"
-        return safeJsonObject(evaluateJsSuspend(webView, body, 40_000L))
+        val out = safeJsonObject(evaluateJsSuspend(webView, body, 40_000L))
+        hideKeyboard(webView)   // a step that focused a text box must never leave the soft keyboard up
+        return out
     }
 
     /**
@@ -880,6 +886,55 @@ object AutomationEngine {
         return res
     }
 
+    // ---- temporary e-mail (script toggle "Temporary e-mail (Mail.tm)"): the client and the OTP reader existed, but nothing ever called them ----
+    private var testMail: EmailVerificationHandler? = null
+
+    private fun closeTestMail() {
+        val old = testMail ?: return
+        testMail = null
+        CoroutineScope(Dispatchers.IO).launch { try { old.close() } catch (_: Exception) {} }
+    }
+
+    /** A new disposable inbox for this run cycle, only when the script asks for it and actually has an e-mail or code box. */
+    private suspend fun openTestMail(script: AutomationScript) {
+        closeTestMail()
+        if (!script.tempEmail) return
+        val wanted = script.steps.any {
+            val b = VaultRepository.splitOrdinal(it.fieldType).first.lowercase()
+            it.kind == StepKind.Field && (b == "otp" || b.startsWith("email"))
+        }
+        if (!wanted) return
+        updateStatus("Creating a temporary e-mail inbox...")
+        val handler = EmailVerificationHandler(MailTmProvider(), VerificationDomainAllowlist(emptyList()), { Log.d(TAG, it) })
+        try {
+            val address = handler.createInbox()
+            testMail = handler
+            updateStatus("Temporary e-mail: $address")
+        } catch (e: Exception) {
+            Log.w(TAG, "temporary e-mail failed: ${e.message}")
+            updateStatus("Temporary e-mail could not be created: ${e.message}")
+        }
+    }
+
+    /** The inbox address for an e-mail box, the received code for an "otp" box; null = not a mail field (use the data). */
+    private suspend fun testMailValue(step: RecordedStep, base: String): String? {
+        val mail = testMail ?: return null
+        if (step.customValue.isNotBlank()) return null
+        val b = base.lowercase()
+        if (b.startsWith("email")) return mail.address
+        if (b != "otp") return null
+        updateStatus("Waiting for the code in ${mail.address}...")
+        return try {
+            when (val found = mail.extractOtp(mail.awaitMessage(90_000L))) {
+                is OtpResult.Found -> found.code
+                else -> { updateStatus("A message arrived, but no single code could be read from it"); "" }
+            }
+        } catch (e: Exception) {
+            updateStatus("No code: ${e.message}")
+            ""
+        }
+    }
+
     private suspend fun runScriptExecution(
         script: AutomationScript,
         config: AutomationConfig,
@@ -946,6 +1001,8 @@ object AutomationEngine {
             ensureExecutor(webView)
             markDoc(webView)
 
+            openTestMail(script)
+
             var lastError = ""
             var stepIdx = 0
             var segmentStart = 0       // first step since the last navigation: replayed if the page reloads under us
@@ -990,7 +1047,8 @@ object AutomationEngine {
                         val mirrored = if (step.customValue.isBlank()) CONFIRM_OF[stBase]?.let { src ->
                             filledByBase[src]?.let { l -> l.getOrNull(stOrd - 1) ?: l.lastOrNull() }
                         } else null
-                        val valToFill = mirrored ?: resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx])
+                        val fromMail = testMailValue(step, stBase)
+                        val valToFill = fromMail ?: mirrored ?: resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx])
                         updateStatus("Filling ${step.displayLabel}" + (if (slotOf[stepIdx].isNotBlank()) " [${slotOf[stepIdx]}]" else "") + "...")
                         Log.d(TAG, "field step ${stepIdx + 1}: type=${step.fieldType} slot=${slotOf[stepIdx]} value=$valToFill")
                         if (config.humanize) delay(Random.nextLong(500, 3000))
@@ -1188,6 +1246,7 @@ object AutomationEngine {
             delay(500)
         }
 
+        closeTestMail()
         updateState(AutomationState.COMPLETED)
         updateStatus("Finished $completed / ${config.targetRepeatCount}")
         removeExecutorScript()
@@ -1506,7 +1565,7 @@ object AutomationEngine {
                 return
             }
             // content is there but readyState never reaches "complete" (a hanging tracker): do not wait for it forever
-            if (state == "interactive" && waited >= 8_000L) {
+            if (state == "interactive" && waited >= 5_000L) {
                 Log.d(TAG, "Page usable: still interactive, progress=$progress waited=${waited}ms")
                 return
             }
@@ -1518,8 +1577,9 @@ object AutomationEngine {
             if (state == "ok" || state == "loaded" || state == "busy") {
                 if (loadedSince == 0L) loadedSince = now
                 // "loaded": content is there but the page keeps changing (ticker / ads): short grace period.
-                // "busy": a spinner / skeleton / request is really running: wait much longer before giving up.
-                val grace = if (state == "busy") 10_000L else if (progress >= 100) 2_500L else 4_000L
+                // "busy": a spinner / skeleton / request is really running: wait longer before giving up.
+                // Short graces: every step waits for its own element anyway, so waiting here for ads and trackers only slowed the run down.
+                val grace = if (state == "busy") 6_000L else if (progress >= 100) 1_200L else 2_000L
                 if (now - loadedSince >= grace) {
                     Log.d(TAG, "Page usable: progress=$progress state=$state waited=${waited}ms (grace ${grace}ms)")
                     return

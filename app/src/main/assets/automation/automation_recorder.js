@@ -303,15 +303,23 @@
         if (r.width < 4 || r.height < 6 || r.top < 0 || r.top > (window.innerHeight || 800)) continue;
         letters++; if (letters >= 8) return true;
       }
-      const ins = document.querySelectorAll("input[type='search'],input[type='text'],input:not([type])");
-      for (let i = 0; i < ins.length && i < 40; i++) {
-        const x = ins[i];
-        if (x === skipEl || (skipEl && (skipEl.contains(x) || x.contains(skipEl))) || !pdVisible(x)) continue;
-        const hay = ((x.getAttribute("placeholder") || "") + " " + (x.getAttribute("aria-label") || "") + " " + (x.type || "") + " " + (x.getAttribute("role") || "")).toLowerCase();
-        if (x.type === "search" || /search|filter|find|搜索|搜尋|查找|поиск|buscar|suche|検索|검색/.test(hay)) return true;
-      }
     } catch (_) {}
     return false;
+  }
+  // v42: a list that renders only the rows near the screen (virtual scrolling) has a scroller far taller than its rows. A short list that merely
+  // scrolls (6 rows in a 5-row box, select2) has a scroller about as tall as its rows: that one is still a SHORT list, so a choice.
+  function listIsVirtual(rows) {
+    try {
+      if (!rows || !rows.length) return false;
+      let sc = null;
+      for (let q = rows[0].parentElement, d = 0; q && d < 8 && q !== document.body; d++, q = q.parentElement) {
+        const cs = getComputedStyle(q);
+        if (/(auto|scroll)/.test(cs.overflowY) && q.scrollHeight > q.clientHeight + 2) { sc = q; break; }
+      }
+      if (!sc) return false;
+      let total = 0; for (let i = 0; i < rows.length; i++) total += rows[i].getBoundingClientRect().height;
+      return sc.scrollHeight > total * 2 + 200;
+    } catch (_) { return false; }
   }
   function pdScrolls(root, rows) {
     try {
@@ -350,7 +358,7 @@
       // v39: rows that run past the bottom of the screen also mean "this list scrolls" (page-level scrolling has no overflow container)
       const vh = window.innerHeight || 800;
       const cut = rows.some(function (r) { try { return r.getBoundingClientRect().bottom > vh + 2; } catch (_) { return false; } });
-      return { root: root, rows: rows, scroll: cut || pdScrolls(root, rows), search: pdSearchIn(root, PD && PD.host) || listIsLongByChrome(PD && PD.host) };
+      return { root: root, rows: rows, scroll: (cut && rows.length >= 7) || listIsVirtual(rows), search: listIsLongByChrome(PD && PD.host) };
     } catch (_) { return null; }
   }
   function pdFind(el) {
@@ -415,6 +423,15 @@
       if (same >= 5 || (!interactive && same >= 3 && inPopup)) return txt;
     }
     return null;
+  }
+  // v42: an option the page shows as disabled (greyed): tapping it picks nothing, but the dropdown is still a short list of choices
+  function isDisabledRow(r) {
+    try {
+      for (let q = r, d = 0; q && d < 3 && q !== document.body; d++, q = q.parentElement) {
+        if (q.disabled === true || q.getAttribute("aria-disabled") === "true" || q.hasAttribute("disabled") || /(^|[\s_-])disabled([\s_-]|$)/i.test(String(q.getAttribute("class") || ""))) return true;
+      }
+    } catch (_) {}
+    return false;
   }
   function armIsIndexLetter(path) {
     const n = path[0];
@@ -912,6 +929,13 @@
           const xr = x.getBoundingClientRect();
           if (xr.top <= firstTop + 4 && (/search|filter|find|搜索|查找|поиск|buscar|suche/.test(hay) || (x.closest && x.closest("[role=dialog],[class*='modal' i],[class*='popup' i],[class*='sheet' i],[class*='drawer' i],[class*='picker' i],[class*='overlay' i]")))) { lastRowsSearch = true; break; }
         }
+      }
+    } catch (_) {}
+    try {
+      if (out.length >= CHOICE_MIN && out.length <= CHOICE_MAX) {
+        const rowEls = [];
+        for (let i = 0; i < nodes.length && i < 1500; i++) { const nn = nodes[i]; if (opener.contains(nn)) continue; const t0 = (nn.innerText || nn.textContent || "").replace(/\s+/g, " ").trim(); if (t0 && out.indexOf(t0.slice(0, 60)) !== -1 && pdVisible(nn)) rowEls.push(nn); }
+        if (!listIsLongByChrome(opener) && !listIsVirtual(rowEls)) { lastRowsScroll = false; lastRowsSearch = false; }
       }
     } catch (_) {}
     return out;
@@ -1792,7 +1816,7 @@
             if (hh && hh !== actual) {
               const ht = (hh.innerText || hh.textContent || "").replace(/\s+/g, " ").trim();
               const hr = hh.getBoundingClientRect();
-              if (dialOnly(ht) && hr.width <= 260 && hr.height <= 120 && !hh.querySelector("input:not([readonly]):not([type='hidden'])") && nearPhoneInput(hh)) { actual = hh; dialTrigger = true; }
+              if (dialOnly(ht) && hr.width <= 260 && hr.height <= 120 && Array.prototype.every.call(hh.querySelectorAll("input:not([type='hidden'])"), function (i2) { return i2 === actual || i2.readOnly; }) && nearPhoneInput(hh)) { actual = hh; dialTrigger = true; }
             }
           }
         } catch (_) {}
@@ -1823,6 +1847,24 @@
           }
         } catch (_) {}
       }
+      if (!actual && PD && path[0]) {
+        // v42: a DISABLED (greyed) option is not an interactive target, so it never reached the dropdown logic below. It picks nothing, but the dropdown is
+        // still a short list of choices: the step becomes a choice of the value the field shows; the real pick (an enabled option) replaces it later.
+        try {
+          const t0 = path[0], inf0 = pdFind(t0);
+          const row0 = inf0 ? inf0.rows.find(function (r) { return r === t0 || r.contains(t0); }) : null;
+          if (row0 && isDisabledRow(row0)) {
+            const o = PD, small0 = inf0.rows.length >= CHOICE_MIN && inf0.rows.length <= CHOICE_MAX && !inf0.scroll && !inf0.search;
+            const txt0 = String(o.openerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+            if (small0 && txt0 && ["dob", "dobYear", "dobMonth", "dobDay"].indexOf(o.type) === -1) {
+              const upd0 = Object.assign({ op: "choice", makeChoice: true, displayLabel: o.displayLabel, label: o.displayLabel, ariaLabel: o.ariaLabel, placeholder: o.placeholder, chosen: txt0, seq: ++S.seq },
+                { kind: "Update", fid: o.fid, cssSelector: o.css, xpath: o.xpath, frameHost: o.frameHost, frameDepth: o.frameDepth });
+              S.pending.set(upd0.seq, { el: o.el, label: "choice " + txt0 }); sendToBridge(upd0, o.el);
+            }
+            ignore("IGNORED (" + src + "): a disabled option of the dropdown list", t0); return;
+          }
+        } catch (_) {}
+      }
       if (!actual) {
         // v41: a field inside a CLOSED shadow root cannot be seen by page script: the tap lands on its host <div>. But the real input takes the focus, and the page
         // reports the host as document.activeElement. That is the signal: record the host with the tapped POSITION; the replay taps there for real and types.
@@ -1838,7 +1880,22 @@
                 if (px < 0 || r.width < 4 || r.height < 4) return;
                 const ax = Math.min(1, Math.max(0, (px - r.left) / r.width)), ay = Math.min(1, Math.max(0, (py - r.top) / r.height));
                 let lbl = (host.getAttribute("aria-label") || "").trim();
-                if (!lbl) { let pr = host.previousElementSibling; for (let k = 0; pr && k < 2 && !lbl; k++, pr = pr.previousElementSibling) lbl = (pr.innerText || pr.textContent || "").replace(/\s+/g, " ").trim(); }
+                if (!lbl) { let pr = host.previousElementSibling; for (let k = 0; pr && k < 2 && !lbl; k++, pr = pr.previousElementSibling) { const pt = (pr.innerText || pr.textContent || "").replace(/\s+/g, " ").trim(); if (pt && pt.length <= 60 && !pr.shadowRoot && !/^DIV$/.test(pr.tagName)) lbl = pt; } }
+                // v42: the label is often not a sibling of the host (letcode: it sits in a wrapper above it). Take the closest text just ABOVE the box on screen.
+                if (!lbl) {
+                  try {
+                    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                    let best = "", bestGap = 90, node, seen = 0;
+                    while ((node = tw.nextNode()) && seen++ < 1500) {
+                      const tx = String(node.nodeValue || "").replace(/\s+/g, " ").trim();
+                      if (!tx || tx.length > 60 || (node.parentElement && /^(SCRIPT|STYLE|NOSCRIPT)$/.test(node.parentElement.tagName)) || (toastEl && toastEl.contains(node)) || armHudLike(node.parentElement)) continue;
+                      const rg = document.createRange(); rg.selectNodeContents(node); const tr = rg.getBoundingClientRect();
+                      const gap = py - tr.bottom;
+                      if (tr.width > 0 && tr.bottom <= py && gap < bestGap && tr.left < r.right && tr.right > r.left) { best = tx; bestGap = gap; }
+                    }
+                    lbl = best;
+                  } catch (_) {}
+                }
                 if (!lbl && host.parentElement) lbl = (host.parentElement.innerText || "").replace(/\s+/g, " ").trim();
                 lbl = String(lbl || "").slice(0, 60);
                 let t2 = ""; try { t2 = classifyCore(host, lbl.toLowerCase(), lbl.toLowerCase(), lbl.toLowerCase()) || ""; } catch (_) {}
@@ -1964,8 +2021,11 @@
             const rowEl = inf.rows.find(function (r) { return r.contains(tapEl) || r === tapEl; }) || null;
             const base = { kind: "Update", fid: o.fid, cssSelector: o.css, xpath: o.xpath, frameHost: o.frameHost, frameDepth: o.frameDepth };
             if (rowEl) {
-              const txt = (rowEl.innerText || rowEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+              const rowOff = isDisabledRow(rowEl);
+              // a disabled option picks nothing: the field keeps the value it shows, and a short list is a choice of that value
+              const txt = rowOff ? String(o.openerText || "").replace(/\s+/g, " ").trim().slice(0, 60) : (rowEl.innerText || rowEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
               const small = inf.rows.length >= CHOICE_MIN && inf.rows.length <= CHOICE_MAX && !inf.scroll && !inf.search && !inf.rows.every(dateRow);
+              if (rowOff && !small) { ignore("IGNORED (" + src + "): a disabled option of the dropdown list", actual); return; }
               if (small && txt && ["dob", "dobYear", "dobMonth", "dobDay"].indexOf(o.type) === -1) {
                 const upd = Object.assign({ op: "choice", makeChoice: true, displayLabel: o.displayLabel, label: o.displayLabel, ariaLabel: o.ariaLabel, placeholder: o.placeholder, chosen: txt, seq: ++S.seq }, base);
                 S.pending.set(upd.seq, { el: o.el, label: "choice " + txt }); sendToBridge(upd, o.el);
@@ -1977,7 +2037,7 @@
                   S.pending.set(upd.seq, { el: o.el, label: "retype countryCode" }); sendToBridge(upd, o.el);
                 }
               }
-              pdStop(); if (rowEl && !isTextField(actual)) armClear();
+              if (!rowOff) { pdStop(); if (rowEl && !isTextField(actual)) armClear(); }   // a disabled option leaves the list open: the real pick is still to come
             }
             ignore("IGNORED (" + src + "): " + (rowEl ? "a value of the dropdown list" : "inside the dropdown list"), actual); return;
           } catch (_) {}
