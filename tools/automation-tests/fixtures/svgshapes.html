@@ -1,0 +1,11 @@
+<!doctype html><meta name="viewport" content="width=device-width"><style>body{font-family:sans-serif;margin:16px}.c{border:1px solid #ddd;text-align:center;padding:8px}svg *{cursor:pointer}</style>
+<h2>SVG Elements</h2><div class="c"><div>Icon</div><svg id="stage-1" width="48" height="48"><circle cx="24" cy="24" r="20" fill="none" stroke="blue" stroke-width="3"/></svg>
+<div><div>Complex Group</div><div id="root"></div></div></div>
+<script>
+const NS="http://www.w3.org/2000/svg", s=document.createElementNS(NS,"svg"); s.id="layer_1"; s.setAttribute("width",160); s.setAttribute("height",80);
+function mk(tag,id,attrs,name){const e=document.createElementNS(NS,tag);e.id=id;for(const k in attrs)e.setAttribute(k,attrs[k]);e.addEventListener("click",()=>{window.hits=(window.hits||[]).concat(name)});s.appendChild(e)}
+mk("rect","rect-1",{x:5,y:25,width:30,height:30,fill:"red"},"rect");
+mk("circle","circle-1",{cx:70,cy:35,r:20,fill:"blue"},"circle");
+mk("polygon","star-1",{points:"120,10 128,35 155,35 133,50 142,75 120,60 98,75 107,50 85,35 112,35",fill:"gold"},"star");
+document.getElementById("root").appendChild(s);
+</script>

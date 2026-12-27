@@ -128,7 +128,6 @@ fun MyScriptsScreen(
     }
 
     scriptToRun?.let { script ->
-        // Headless ON: runs in the background (watch it in Sessions). OFF: opens in a normal visible tab. The last choice is remembered per script.
         var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
         VaultRepository.init(screenContext)
         val available = VaultRepository.groups.value

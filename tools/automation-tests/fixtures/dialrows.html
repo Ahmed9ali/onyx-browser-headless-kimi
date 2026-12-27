@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:16px sans-serif;margin:0;padding:12px}input{font-size:16px;padding:12px;width:100%;box-sizing:border-box;margin-bottom:12px}
+#lst{border:1px solid #ccc;height:150px;overflow:hidden}.rw{height:30px}.r{display:flex;justify-content:space-between;align-items:center;height:30px;color:#000;text-decoration:none;padding:0 6px}.l{display:flex;gap:8px;align-items:center}.l img{width:20px;height:14px}p{margin:0}
+</style></head><body>
+<input id="ph" type="tel" placeholder="Phone number">
+<!-- a virtual list: only six rows exist at a time, each wrapped in a box, each a link: a country name and its dial code -->
+<div id="lst"></div>
+<script>
+var N=[["Afghanistan",93],["Albania",355],["Algeria",213],["American Samoa",1684],["Andorra",376],["Angola",244]],h="";
+N.forEach(function(n,i){h+='<div class="rw"><a class="r" href="#c'+i+'"><div class="l"><img alt="'+n[0]+'-flag" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><p>'+n[0]+'</p></div><p>+'+n[1]+'</p></a></div>'});
+document.getElementById("lst").innerHTML=h;
+</script></body></html>

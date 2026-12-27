@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}label{display:block;margin-top:10px}input,select,textarea,button{font-size:16px;padding:8px;margin:4px 0;box-sizing:border-box}.dd{border:1px solid #888;padding:10px;min-width:200px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:260px}.list div{padding:10px}</style></head><body><label>State</label><div class=dd id=s role=button>Select State</div>
+<div class=list id=l style="display:none"><div class=o>NCR</div><div class=o>Uttar Pradesh</div><div class=o>Haryana</div><div class=o>Rajasthan</div></div>
+<div id=under style="position:absolute;left:0;right:0;top:150px;height:200px;background:#eee" onclick="this.textContent='under clicked'"><span id=u2 style="cursor:pointer;display:block;padding:8px">Haryana panel</span></div>
+<script>var s=document.getElementById("s"),l=document.getElementById("l");
+s.addEventListener("mousedown",function(){l.style.display="block"});
+l.addEventListener("pointerup",function(e){if(e.target.className==="o"){s.textContent=e.target.textContent;l.style.display="none"}});</script></body></html>

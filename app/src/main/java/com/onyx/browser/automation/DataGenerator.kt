@@ -26,14 +26,19 @@ object DataGenerator {
         GenType("firstname", "First name"),
         GenType("lastname", "Last name"),
         GenType("username", "Username"),
+        GenType("fathername", "Father name"),
+        GenType("mothername", "Mother name"),
+        GenType("referralcode", "Referral code"),
+        GenType("promocode", "Promo code"),
+        GenType("idnumber", "ID number"),
+        GenType("passportnumber", "Passport number"),
+        GenType("nationality", "Nationality"),
         GenType("countrycode", "Country code"),
         GenType("country", "Country"),
         GenType("dob", "Date of birth"),
         GenType("dobday", "Birth day"),
         GenType("dobmonth", "Birth month"),
         GenType("dobyear", "Birth year"),
-        GenType("date", "Date"),
-        GenType("datetime", "Date & time"),
         GenType("company", "Company"),
         GenType("website", "Website"),
         GenType("jobtitle", "Job title"),
@@ -56,6 +61,8 @@ object DataGenerator {
         "dobyear" -> listOf(ParamSpec("Youngest age", "18"), ParamSpec("Oldest age", "40"))
         "zip" -> listOf(ParamSpec("Digits", "6"))
         "otp" -> listOf(ParamSpec("Digits", "6"))
+        "referralcode", "promocode" -> listOf(ParamSpec("Length", "8"))
+        "idnumber" -> listOf(ParamSpec("Digits", "12"))
         "website" -> listOf(ParamSpec("Ending", ".com"))
         else -> emptyList()
     }
@@ -134,14 +141,17 @@ object DataGenerator {
         "firstname" -> cap(pick(FIRST))
         "lastname" -> cap(pick(LAST))
         "username" -> username(a.toIntOrNull() ?: 3)
+        "fathername", "mothername" -> cap(pick(FIRST)) + " " + cap(pick(LAST))
+        "referralcode", "promocode" -> (1..(a.toIntOrNull() ?: 8).coerceIn(4, 20)).map { PW_UPPER_DIGITS[rnd.nextInt(PW_UPPER_DIGITS.length)] }.joinToString("")
+        "idnumber" -> digits((a.toIntOrNull() ?: 12).coerceIn(4, 20))
+        "passportnumber" -> PW_UPPER[rnd.nextInt(PW_UPPER.length)] + digits(7)
+        "nationality" -> pick(NATIONALITIES)
         "countrycode" -> countryCode(a, b)
         "country" -> pick(COUNTRIES).first
         "dob" -> dob(a.toIntOrNull() ?: 18, b.toIntOrNull() ?: 40)
         "dobday" -> int(1, 28).toString()
         "dobmonth" -> int(1, 12).toString()
         "dobyear" -> (Calendar.getInstance().get(Calendar.YEAR) - int(a.toIntOrNull() ?: 18, b.toIntOrNull() ?: 40)).toString()
-        "date" -> soonDate()
-        "datetime" -> soonDate() + " " + String.format(java.util.Locale.ROOT, "%02d:%02d", int(8, 20), pick(listOf(0, 15, 30, 45)))
         "company" -> pick(COMPANY_A) + " " + pick(COMPANY_B)
         "website" -> pick(WORDS) + pick(WORDS).take(4) + (a.ifBlank { ".com" }.let { if (it.startsWith(".")) it else ".$it" })
         "jobtitle" -> pick(JOBS)
@@ -169,6 +179,10 @@ object DataGenerator {
         val total = len.coerceIn(5, 15)
         return if (p.length >= total) p.take(total) else p + digits(total - p.length, firstNonZero = p.isEmpty())
     }
+
+    private const val PW_UPPER_DIGITS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val NATIONALITIES = listOf("American", "Australian", "Bangladeshi", "British", "Canadian", "Chinese", "French", "German", "Indian",
+        "Indonesian", "Japanese", "Kenyan", "Malaysian", "Nigerian", "Pakistani", "Singaporean", "South African", "Sri Lankan")
 
     private const val PW_LOWER = "abcdefghijkmnopqrstuvwxyz"
     private const val PW_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -209,12 +223,6 @@ object DataGenerator {
         val month = int(1, 12)
         val day = int(1, daysIn(month, year))
         return String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", day, month, year)
-    }
-    /** a date in the coming month, dd/MM/yyyy: for "Start date", "Check-in", "Date" and similar boxes that are not a birth date */
-    private fun soonDate(): String {
-        val c = Calendar.getInstance()
-        c.add(Calendar.DAY_OF_MONTH, int(1, 30))
-        return String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1, c.get(Calendar.YEAR))
     }
     private fun daysIn(month: Int, year: Int): Int = when (month) {
         2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28

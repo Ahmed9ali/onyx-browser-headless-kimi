@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:8px}iframe{width:100%;height:260px;border:1px solid #888}</style></head><body>
+<h3>Frame with shadow DOM</h3>
+<iframe id="fr"></iframe>
+<script>
+document.getElementById("fr").srcdoc = '<!doctype html><html><body style="font:16px sans-serif"><label>Nick <input id="nick" type="text" placeholder="Nickname" style="font-size:16px;padding:10px"></label><div id="host"></div><script>var r=document.getElementById("host").attachShadow({mode:"open"});r.innerHTML="<label>City <input id=\\"in\\" type=\\"text\\" placeholder=\\"Home town\\" style=\\"font-size:16px;padding:10px\\"></label>";<\\/script></body></html>';
+</script></body></html>

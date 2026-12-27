@@ -1,0 +1,11 @@
+<!doctype html><meta name="viewport" content="width=device-width"><style>body{font-family:sans-serif;margin:16px}input,button{display:block;font-size:16px;padding:10px;margin:10px 0;width:240px}#modal{position:fixed;inset:0;background:#fff;padding:20px;display:none}</style>
+<button id="login">Log In</button>
+<div id="modal"><div id="s1"><input id="email" type="email" placeholder="Email address"><button id="create" type="button">Create account</button></div>
+<div id="s2" style="display:none"><input id="full" placeholder="Full name"><button id="next" type="button">Next</button></div>
+<div id="s3" style="display:none"><div style="height:64px"></div><input id="mail2" type="email" placeholder="Email address"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+$("login").onclick=()=>{$("modal").style.display="block";$("email").focus()};
+$("create").onclick=()=>{$("s1").style.display="none";$("s2").style.display="block";$("full").focus()};
+$("next").onclick=()=>{$("s2").style.display="none";$("s3").style.display="block";$("mail2").focus()};
+</script>

@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}input{font-size:16px;padding:8px;width:90%}.dd{border-bottom:1px solid #888;padding:10px;min-width:200px;display:inline-block}.sheet{position:fixed;left:0;right:0;bottom:0;top:25%;background:#fff;border-top:2px solid #444;z-index:50;overflow:auto}.row{padding:12px}.pill{display:inline-block;border:1px solid #ccc;border-radius:12px;padding:6px 12px;margin:4px}</style></head><body>
+<h3>注册</h3><label>国家/地区</label><div class="dd" id="t" role="button">孟加拉国</div><p>手机号 请输入手机号 验证码</p>
+<div class="sheet" id="s" style="display:none"><h4>国家/区号</h4><input id="q" placeholder="请输入国家名称/地区名称"><div id="hot"></div><div id="all"></div><div id="res"></div></div>
+<script>
+// ?lang=zh-HK etc.: the script the SITE is written in. The list is searched "on a server": results arrive late, in another container.
+var L=new URLSearchParams(location.search).get("names")||"zh-CN", pills=!/nopill/.test(location.search);
+var dn=new Intl.DisplayNames([L],{type:"region"});
+var codes=["BD","BO","RU","BN","TG","CN","JP","CA","KR","SG","MY","FR"];
+var $=function(i){return document.getElementById(i)},timer;
+function row(c){var d=document.createElement("div");d.className="row";d.textContent=dn.of(c);return d}
+function home(){$("res").innerHTML="";$("all").innerHTML="";$("hot").innerHTML="";codes.filter(function(c){return !pills||c!=="MY"}).forEach(function(c){if(c!=="MY")$("all").appendChild(row(c))});if(pills)["JP","CA","MY","KR"].forEach(function(c){var p=document.createElement("span");p.className="pill";p.textContent=dn.of(c);$("hot").appendChild(p)})}
+$("t").onclick=function(){$("s").style.display="block";home()};
+$("q").oninput=function(){var v=this.value.trim();window.typed=(window.typed||[]).concat(v);clearTimeout(timer);if(!v){home();return}
+ timer=setTimeout(function(){$("hot").innerHTML="";$("all").innerHTML="";$("res").innerHTML="";var f=codes.filter(function(c){return dn.of(c).indexOf(v)>=0});if(!f.length)$("res").textContent="该国家/地区暂无开通业务";f.forEach(function(c){$("res").appendChild(row(c))})},900)};
+$("s").addEventListener("click",function(e){if(/row|pill/.test(e.target.className)){$("t").textContent=e.target.textContent;$("s").style.display="none"}});
+</script></body></html>

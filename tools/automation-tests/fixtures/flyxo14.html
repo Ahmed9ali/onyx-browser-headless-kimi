@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}.f{position:relative;margin:26px 0}.f small{position:absolute;top:-9px;left:8px;background:#fff;padding:0 4px;font-size:11px}.c{border:1px solid #555;border-radius:6px;padding:14px;display:flex;justify-content:space-between;cursor:pointer}.l{position:absolute;top:100%;left:0;right:0;max-height:200px;overflow:auto;background:#fff;border:1px solid #bbb;z-index:9;display:none}.l div{padding:10px}</style></head><body>
+<div class="f"><small>How did you hear about XO?*</small><div class="c" id="c" role="combobox" aria-expanded="false" tabindex="0"><span id="v">Select</span><span>v</span></div><div class="l" id="l"></div></div>
+<script>
+var O="Altitudes Worldwide,Arabian Business,CNBC,Dujour,Google Search,Elite Traveler,Forbes,Live Event,New York Times,Recommendation,Robb Report,Social Media,Wall Street Journal,Other".split(",");
+var l=document.getElementById("l");O.forEach(function(o){var d=document.createElement("div");d.textContent=o;d.setAttribute("role","option");d.onclick=function(){document.getElementById("v").textContent=o;l.style.display="none"};l.appendChild(d)});
+document.getElementById("c").onclick=function(){l.style.display=l.style.display==="block"?"none":"block"};
+</script></body></html>

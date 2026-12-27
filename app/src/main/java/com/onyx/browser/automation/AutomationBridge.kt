@@ -34,6 +34,10 @@ class AutomationBridge(
         handler.post { onStepSettledCallback(json, tabId) }
     }
 
+    /** A freshly loaded page asks: was a dropdown opened on ANOTHER page whose list is this page? ("" = no). Read by the recorder at start-up. */
+    @JavascriptInterface
+    fun pendingSession(url: String): String = AutomationEngine.pendingSessionJson(url)
+
     @JavascriptInterface
     fun onElementRecorded(json: String) {
         handler.post { onElementRecordedCallback(json, tabId) }

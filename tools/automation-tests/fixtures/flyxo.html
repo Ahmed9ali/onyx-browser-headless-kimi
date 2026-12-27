@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}label{display:block;margin-top:10px}input,select,textarea,button{font-size:16px;padding:8px;margin:4px 0;box-sizing:border-box}.dd{border:1px solid #888;padding:10px;min-width:200px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:260px}.list div{padding:10px}</style></head><body><form id=f style="padding:12px"><label>Phone</label><input id=ph type=tel placeholder="Phone number" style="width:100%">
+<div style="height:120px"></div>
+<div class=dd id=d1 role=button>What is your current flying solution?</div>
+<div class=list id=l1 style="display:none"><div class=o>Charter</div><div class=o>Commercial</div><div class=o>Fractional Ownership</div><div class=o>Aircraft Ownership</div><div class=o>Jet Card</div></div>
+<div style="height:200px"></div><button type=button id=next>Next</button></form>
+<script>var d1=document.getElementById("d1"),l1=document.getElementById("l1");
+d1.addEventListener("click",function(){l1.style.display="block"});
+l1.addEventListener("click",function(e){if(e.target.className==="o"){d1.textContent=e.target.textContent;l1.style.display="none"}});</script></body></html>

@@ -12,6 +12,14 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.onyx.browser.automation.email.EmailErrorKind
+import com.onyx.browser.automation.email.EmailProviderException
+import com.onyx.browser.automation.email.EmailVerificationHandler
+import com.onyx.browser.automation.email.MailTmProvider
+import com.onyx.browser.automation.email.OtpResult
+import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -27,7 +35,10 @@ import androidx.lifecycle.MutableLiveData
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,10 +49,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import com.onyx.browser.automation.email.EmailVerificationHandler
-import com.onyx.browser.automation.email.MailTmProvider
-import com.onyx.browser.automation.email.OtpResult
-import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,11 +97,13 @@ object AutomationEngine {
     private const val PAGE_READY_TIMEOUT_MS = 20_000L
     private const val PAGE_READY_POST_MS = 1_000L
 
-    private val DYNAMIC_FIELDS = setOf("email", "emailmobile", "confirmemail", "phone", "confirmphone", "username", "otp", "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
+    private val DYNAMIC_FIELDS = setOf("email", "emailmobile", "confirmemail", "phone", "confirmphone", "username", "otp", "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday",
+        "fathername", "mothername", "referralcode", "promocode", "idnumber", "passportnumber")
 
     // Picker-style controls that must always be recorded as Field steps, never as ClickNext.
-    private val FORCE_FIELD_TYPES = setOf("country", "countrycode", "currency", "state", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
+    private val FORCE_FIELD_TYPES = setOf("country", "countrycode", "currency", "state", "dob", "dobyear", "dobmonth", "dobday")
     /** Types the recorder knows but FieldTypeMapper may not: they are kept as they are instead of becoming "Assign". */
+    private const val ASK_ME = "@ask"
     private val PASS_THROUGH_TYPES = setOf("website", "company", "choice", "checkbox")
 
     private var currentWebView: WeakReference<WebView>? = null
@@ -109,19 +118,14 @@ object AutomationEngine {
     } catch (_: Exception) { false }
 
     private fun visibleWebView(): WebView? {
+        ownedSessionWebView?.let { return it }
         knownWebViews.removeAll { it.get() == null }
         val cur = currentWebView?.get()
         if (cur != null && isReallyVisible(cur)) return cur
         val tabWv = activeTabId?.let { webViewByTab[it]?.get() }
-        if (tabWv != null && isReallyVisible(tabWv)) {
-            if (ownedSessionWebView == null) currentWebView = WeakReference(tabWv)
-            return tabWv
-        }
+        if (tabWv != null && isReallyVisible(tabWv)) { currentWebView = WeakReference(tabWv); return tabWv }
         val any = knownWebViews.mapNotNull { it.get() }.lastOrNull { isReallyVisible(it) }
-        if (any != null) {
-            if (ownedSessionWebView == null) currentWebView = WeakReference(any)
-            return any
-        }
+        if (any != null) { currentWebView = WeakReference(any); return any }
         return cur ?: tabWv
     }
     private var scannerJs: String? = null
@@ -167,6 +171,57 @@ object AutomationEngine {
     var onShowFireDialog: ((String) -> Unit)? = null
     private var fireDialogContinuation: CancellableContinuation<Unit>? = null
 
+    // ---- a dropdown opened on the previous page (its list can be a page of its own): kept here, not in the page
+    // ---- a dropdown SESSION that may outlive the page: the control was tapped, its list may be a page of its own (nerdwallet).
+    // The page tells the engine when a session opens / ends; the fresh recorder of the next page asks for it (AutomationBridge.pendingSession).
+    private class DdSession(val fid: String, val type: String, val url: String, val css: String, val at: Long)
+    @Volatile private var ddSession: DdSession? = null
+    fun clearPendingSession() { ddSession = null }
+    /** What the fresh page at [url] should continue: the session of the control tapped on ANOTHER page. Back on the opener page it is over. */
+    fun pendingSessionJson(url: String): String {
+        val s = ddSession ?: return ""
+        if (System.currentTimeMillis() - s.at > 45_000L) { ddSession = null; return "" }
+        if (s.url == url) { Log.d(TAG, "Session: back on the opener page, over (fid=${s.fid})"); ddSession = null; return "" }
+        Log.d(TAG, "Session: handed to the page $url (fid=${s.fid} type=${s.type} opener=${s.url})")
+        return JSONObject().put("fid", s.fid).put("type", s.type).put("url", s.url).put("css", s.css).toString()
+    }
+    // a capture dropped as "same dropdown" speaks for the step it duplicated (its later pick / session events carry the dropped fid)
+    private val fidAlias = HashMap<String, String>()
+    private fun fidOf(raw: String): String { val f = sanitizeString(raw, 60); return fidAlias[f] ?: f }
+    // dropdown-type fields: one control = one step, however often it is opened
+    /** How long a failing step is given before it is skipped and the run goes on with the next step. */
+    private const val STEP_FAIL_WAIT_MS = 2_500L
+    private val DD_TYPES = setOf("country", "countrycode", "state", "city", "currency")
+    private val ONCE_PER_PAGE = setOf("country", "countrycode", "currency")
+    private val stepPage = HashMap<String, String>()   // step.id -> the page (without #fragment) it was recorded on
+    private fun pageKey(u: String): String = u.substringBefore('#')
+    private val stepOrigin = HashMap<String, String>()   // step.id -> page origin it was recorded on
+    private var lastDdAt = 0L
+    private var lastDdBase = ""
+    private var lastDdFrame = ""
+    private fun originOf(u: String?): String = try { val x = android.net.Uri.parse(u.orEmpty()); (x.scheme ?: "") + "://" + (x.host ?: "") } catch (_: Exception) { "" }
+
+    // ---- "Ask me": a verification code that only exists after the form was submitted
+    private var otpContinuation: CancellableContinuation<String?>? = null
+    var hudOtpPrompt by mutableStateOf<String?>(null); private set
+    private suspend fun awaitOtp(label: String): String? = suspendCancellableCoroutine { c ->
+        otpContinuation = c
+        hudOtpPrompt = label
+        c.invokeOnCancellation { otpContinuation = null; hudOtpPrompt = null }
+    }
+    fun submitOtp(code: String) {
+        val c = otpContinuation ?: return
+        otpContinuation = null
+        hudOtpPrompt = null
+        c.resumeWith(Result.success(code.trim().ifBlank { null }))
+    }
+    fun cancelOtp() {
+        val c = otpContinuation ?: return
+        otpContinuation = null
+        hudOtpPrompt = null
+        c.resumeWith(Result.success(null))
+    }
+
     private val _recordedSteps = MutableLiveData<List<RecordedStep>>(emptyList())
     val recordedSteps: LiveData<List<RecordedStep>> get() = _recordedSteps
     var hudRecordedSteps by mutableStateOf<List<RecordedStep>>(emptyList()); private set
@@ -179,6 +234,7 @@ object AutomationEngine {
     var hudSelectedScript by mutableStateOf<AutomationScript?>(null); private set
     var hudSelectedGroups by mutableStateOf<List<String>>(emptyList()); private set
     var hudSelectedDefaultGroup by mutableStateOf(""); private set
+    var hudChoosingData by mutableStateOf(false); private set
     var hudRunRepeatCount by mutableIntStateOf(1); private set
     var hudEditingScript by mutableStateOf<AutomationScript?>(null); private set
 
@@ -189,49 +245,28 @@ object AutomationEngine {
     private var currentProfile: ActiveAutomationProfile? = null
 
     var onAutomationFinished: ((Int) -> Unit)? = null
-    /** Session-only callbacks. Background sessions are serialized because this engine owns shared mutable state. */
+    var onDataExhaustedAction: ((String) -> Unit)? = null
+
+    // ---- background (headless) sessions: the engine drives ONE hidden WebView and the visible tabs must not take it over
     internal var onOwnedSessionStateChanged: ((AutomationState) -> Unit)? = null
     internal var onOwnedSessionStatusChanged: ((String) -> Unit)? = null
     internal var onOwnedSessionProgressChanged: ((Int, Int) -> Unit)? = null
-    private var previousWebViewBeforeOwnedSession: WeakReference<WebView>? = null
     private var ownedSessionWebView: WebView? = null
-    var onDataExhaustedAction: ((String) -> Unit)? = null
+    private var previousWebViewBeforeOwnedSession: WeakReference<WebView>? = null
 
-    fun getAsyncBridge(): AutomationAsyncBridge = asyncBridge
-
-    fun init(context: Context) {
-        if (isInitialized) return
-        isInitialized = true
-        appContext = context.applicationContext
-        VaultRepository.init(context)
-        AutomationScriptRepository.init(context)
-        hudMode = HudMode.Hidden
-        hudVisible = false
-        hudRecordingPaused = false
-        hudRecordedSteps = emptyList()
-        hudRecordingPhase = RecordingPhase.Capturing
-        currentWebView = null
+    /** True (and the person is told) while a background session owns the engine. */
+    private fun busyWithBackgroundRun(context: Context? = appContext): Boolean {
+        if (ownedSessionWebView == null) return false
+        Toast.makeText(context, "A background session is running. Stop it in the Automation Dashboard first.", Toast.LENGTH_LONG).show()
+        return true
     }
 
-    private fun updateState(newState: AutomationState) {
-        _state.postValue(newState)
-        hudState = newState
-        if (newState != AutomationState.IDLE) hudVisible = true
-        onOwnedSessionStateChanged?.invoke(newState)
-    }
-
-    private fun updateStatus(msg: String) {
-        _statusMessage.postValue(msg)
-        hudStatus = msg
-        onOwnedSessionStatusChanged?.invoke(msg)
-        Log.d(TAG, "Status: $msg")
-    }
-
-    /** Attach the hidden session WebView without adding the visible recording HUD to it. */
     internal fun attachOwnedSessionWebView(webView: WebView) {
         previousWebViewBeforeOwnedSession = currentWebView
         ownedSessionWebView = webView
         currentWebView = WeakReference(webView)
+        hudMode = HudMode.Hidden
+        hudVisible = false
         try {
             webView.addJavascriptInterface(
                 AutomationBridge(
@@ -252,10 +287,41 @@ object AutomationEngine {
 
     internal fun detachOwnedSessionWebView(webView: WebView?) {
         if (webView != null && currentWebView?.get() === webView) {
-            currentWebView = previousWebViewBeforeOwnedSession?.takeIf { it.get() != null }
+            currentWebView = activeTabId?.let { webViewByTab[it] } ?: previousWebViewBeforeOwnedSession?.takeIf { it.get() != null }
         }
         previousWebViewBeforeOwnedSession = null
         ownedSessionWebView = null
+    }
+
+    fun getAsyncBridge(): AutomationAsyncBridge = asyncBridge
+
+    fun init(context: Context) {
+        if (isInitialized) return
+        isInitialized = true
+        appContext = context.applicationContext
+        VaultRepository.init(context)
+        AutomationScriptRepository.init(context)
+        hudMode = HudMode.Hidden
+        hudVisible = false
+        hudRecordingPaused = false
+        hudRecordedSteps = emptyList()
+        hudRecordingPhase = RecordingPhase.Capturing
+        currentWebView = null
+    }
+
+    private fun updateState(newState: AutomationState) {
+        _state.postValue(newState)
+        hudState = newState
+        if (newState == AutomationState.COMPLETED) replayEndedAt = System.currentTimeMillis()
+        if (newState != AutomationState.IDLE && ownedSessionWebView == null) hudVisible = true
+        onOwnedSessionStateChanged?.invoke(newState)
+    }
+
+    private fun updateStatus(msg: String) {
+        _statusMessage.postValue(msg)
+        hudStatus = msg
+        onOwnedSessionStatusChanged?.invoke(msg)
+        Log.d(TAG, "Status: $msg")
     }
 
     private fun updateProgress(done: Int, total: Int) {
@@ -275,10 +341,11 @@ object AutomationEngine {
 
     fun attachWebView(webView: WebView, tabId: String? = null) {
         Log.d(TAG, "attachWebView tabId=$tabId")
-        if (ownedSessionWebView == null) currentWebView = WeakReference(webView)
+        // a tab attached in the background must NOT become the active one (acks, polling and recording follow the active tab)
+        if (ownedSessionWebView == null && (tabId == null || activeTabId == null || activeTabId == tabId || currentWebView?.get() == null)) currentWebView = WeakReference(webView)
         knownWebViews.removeAll { it.get() == null || it.get() === webView }
         knownWebViews.add(WeakReference(webView))
-        if (tabId != null) { activeTabId = tabId; webViewByTab[tabId] = WeakReference(webView) }
+        if (tabId != null) { if (activeTabId == null) activeTabId = tabId; webViewByTab[tabId] = WeakReference(webView) }
 
         try {
             val bridge = AutomationBridge(
@@ -362,21 +429,67 @@ object AutomationEngine {
         hudMode = HudMode.ScriptList
     }
 
-    fun openRunSetup(script: AutomationScript) {
-        hudSelectedScript = script
-        hudSelectedGroups = script.groupNames
-        hudSelectedDefaultGroup = script.defaultGroupName
+    /**
+     * A script saved with no data groups gets the ones its fields need picked and SAVED, so it runs right after it is made,
+     * without opening it and pressing Save (the script screen only ticked them on screen).
+     */
+    private fun withSuggestedGroups(script: AutomationScript, context: Context?): AutomationScript {
+        val s = suggestGroupsFor(script, context)
+        if (s !== script) AutomationScriptRepository.saveScript(s)
+        return s
+    }
+
+    /** Picks the data groups a script needs. Pure computation (no saving): it can run off the main thread. */
+    private fun suggestGroupsFor(script: AutomationScript, context: Context?): AutomationScript {
+        if (!scriptNeedsData(script)) return script
+        return try {
+            if (context != null) VaultRepository.init(context)
+            val groups = VaultRepository.getRecurringGroups()
+            val picked = DataGroupSuggester.complete(script.steps, groups, script.groupNames, script.knownGroups)
+            if (picked.isEmpty() || picked == script.groupNames) script else script.copy(groupNames = picked, knownGroups = groups.map { it.name })
+        } catch (e: Exception) { script }
+    }
+
+    fun openRunSetup(script0: AutomationScript) {
+        // the screen opens at once; the groups the script needs are picked in the background (it used to freeze the app on big datasets)
+        hudSelectedScript = script0
+        hudSelectedGroups = script0.groupNames
+        hudSelectedDefaultGroup = script0.defaultGroupName
         hudRunRepeatCount = 1
+        // said BEFORE the screen shows: it must not claim "no data selected" while the groups are still being picked
+        hudChoosingData = script0.groupNames.isEmpty() && scriptNeedsData(script0)
         hudMode = HudMode.RunSetup
+        if (scriptNeedsData(script0)) {
+            scope.launch {
+                val s = withContext(Dispatchers.Default) { suggestGroupsFor(script0, null) }
+                if (hudSelectedScript?.id == script0.id && hudSelectedGroups == script0.groupNames) {
+                    if (s !== script0) {
+                        AutomationScriptRepository.saveScript(s)
+                        hudSelectedScript = s
+                        hudSelectedGroups = s.groupNames
+                    }
+                    hudChoosingData = false
+                }
+            }
+        }
     }
 
     fun updateRunGroups(groups: List<String>) { hudSelectedGroups = groups }
     fun updateRunDefaultGroup(group: String) { hudSelectedDefaultGroup = group }
     fun updateRunRepeat(count: Int) { hudRunRepeatCount = count.coerceIn(1, 999) }
 
-    fun launchScriptFromList(script: AutomationScript, context: Context, repeatCount: Int = 1) {
+    fun launchScriptFromList(script0: AutomationScript, context: Context, repeatCount: Int = 1) {
+        if (busyWithBackgroundRun(context)) return
+        scope.launch {
+            val picked = withContext(Dispatchers.Default) { suggestGroupsFor(script0, context) }
+            if (picked !== script0) AutomationScriptRepository.saveScript(picked)
+            launchScriptFromListNow(picked, context, repeatCount)
+        }
+    }
+
+    private fun launchScriptFromListNow(script: AutomationScript, context: Context, repeatCount: Int) {
         Log.d(TAG, "launchScriptFromList: ${script.name}, groups=${script.groupNames}")
-        if (script.groupNames.isEmpty()) {
+        if (script.groupNames.isEmpty() && scriptNeedsData(script)) {
             Toast.makeText(context, "Script has no data assigned. Edit script first.", Toast.LENGTH_LONG).show()
             return
         }
@@ -459,9 +572,21 @@ object AutomationEngine {
         openScriptList()
     }
 
+    /**
+     * Does running [script] take values from a data group? Only fields without a fixed value do; a script made of choices
+     * (a remembered pick), checkboxes, fixed texts and clicks runs without any dataset.
+     */
+    fun scriptNeedsData(script: AutomationScript): Boolean = script.steps.any { st ->
+        if (st.kind != StepKind.Field || st.customValue.isNotBlank()) return@any false
+        val base = VaultRepository.splitOrdinal(st.fieldType).first
+        !(base.endsWith("checkbox") || base == "choice" || (usesTestMail(script) && suppliedByTestMail(base.lowercase())))
+    }
+
     fun startSelectedScriptRun() {
+        if (busyWithBackgroundRun()) return
+        closeTestMail()
         val script = hudSelectedScript ?: return
-        if (hudSelectedGroups.isEmpty()) {
+        if (hudSelectedGroups.isEmpty() && scriptNeedsData(script)) {
             Toast.makeText(appContext, "Select a recurring data group first", Toast.LENGTH_SHORT).show()
             return
         }
@@ -484,8 +609,27 @@ object AutomationEngine {
         _dataExhaustedState.postValue(false)
 
         automationJob?.cancel()
+        resumePoint = null
         automationJob = scope.launch { runScriptExecution(script, config, navigateFirstCycle = true) }
     }
+
+    /**
+     * Where a paused run stood. Pause cancels the coroutine; Resume continues from the step that was interrupted, with the SAME data
+     * entry (it is ticked as used only when the cycle ends) and without reloading the page. Without this, Resume started the script
+     * again from step 1 and took the next entry of the dataset.
+     */
+    private data class ResumePoint(
+        val script: AutomationScript,
+        val stepIdx: Int,
+        val segmentStart: Int,
+        val activeProfile: ActiveAutomationProfile,
+        val defaultProfile: ActiveAutomationProfile?,
+        val typedText: List<Pair<Int, String>>,
+        val loopPass: Map<String, Int>,
+        val skippedSteps: Int,
+        val reloadRecoveries: Int,
+    )
+    @Volatile private var resumePoint: ResumePoint? = null
 
     fun pauseAutomation() {
         automationJob?.cancel()
@@ -500,18 +644,23 @@ object AutomationEngine {
         updateState(AutomationState.NAVIGATING)
         automationJob?.cancel()
         currentWebView?.get()?.evaluateJavascript("try { window.__automation_active = true; } catch(_) {}", null)
+        val rp = resumePoint?.takeIf { it.script.id == config.script?.id }
+        Log.d(TAG, "resumeAutomation: " + (if (rp != null) "continuing at step ${rp.stepIdx + 1}" else "no resume point, starting over"))
         automationJob = scope.launch {
-            if (config.script != null) runScriptExecution(config.script, config, navigateFirstCycle = false)
+            if (config.script != null) runScriptExecution(config.script, config, navigateFirstCycle = false, resume = rp)
             else runAutomationLoop(config, navigateFirstCycle = false)
         }
     }
 
     fun stopAutomation() {
+        resumePoint = null
+        closeTestMail()
         Log.d(TAG, "stopAutomation")
         automationJob?.cancel()
         removeExecutorScript()
         fireDialogContinuation?.cancel()
         fireDialogContinuation = null
+        otpContinuation?.cancel(); otpContinuation = null; hudOtpPrompt = null
         currentConfig = null
         pendingBrowserConfig = null
         currentProfile = null
@@ -535,6 +684,7 @@ object AutomationEngine {
         _dataExhaustedState.postValue(false)
         if (choice == "repeat_same") {
             config.groupNames.forEach { VaultRepository.resetUsed(it) }
+            resumePoint = null
             updateState(AutomationState.NAVIGATING)
             automationJob?.cancel()
             currentWebView?.get()?.evaluateJavascript("try { window.__automation_active = true; } catch(_) {}", null)
@@ -570,6 +720,7 @@ object AutomationEngine {
             return byName ?: step.buttonLabel
         }
         val looksLike = slot.ifBlank { VaultRepository.slotKey(step.fieldType) }
+        val (dateBase, dateOrdinal) = VaultRepository.splitOrdinal(looksLike)
         val occurrence = 0
         val isDynamic = DYNAMIC_FIELDS.contains(VaultRepository.splitOrdinal(looksLike).first)
         val primary = if (isDynamic) recurringProfile else defaultProfile
@@ -578,16 +729,44 @@ object AutomationEngine {
         if (!v1.isNullOrBlank()) return v1
         val v2 = fallback?.resolveForField(looksLike, step.name, step.tag, occurrence)
         if (!v2.isNullOrBlank()) return v2
+        // last resort: the "dob" data has fewer values than the page has date boxes, so the first one is used again
+        if (dateBase.startsWith("dob") && dateOrdinal > 1) {
+            val first = primary?.resolveForField(dateBase, step.name, step.tag, 0)?.takeIf { it.isNotBlank() }
+                ?: fallback?.resolveForField(dateBase, step.name, step.tag, 0)
+            if (!first.isNullOrBlank()) return first
+        }
         // No date of birth in My Data and no default chosen: one adult date for the whole run (day / month / year boxes agree)
-        if (VaultRepository.splitOrdinal(looksLike).first.startsWith("dob")) return runDob()
+        if (VaultRepository.splitOrdinal(looksLike).first.startsWith("dob")) return runDob(VaultRepository.splitOrdinal(looksLike).second)
         return ""
     }
 
-    private var generatedDob: String? = null
-    private fun runDob(): String = generatedDob ?: run {
-        val r = java.util.Random()
-        val d = "%02d/%02d/%04d".format(1 + r.nextInt(28), 1 + r.nextInt(12), 1978 + r.nextInt(24))
-        generatedDob = d; d
+    private val RANGE_DATE_WORDS = Regex("\\b(start|end|from|to|check[\\s-]?in|check[\\s-]?out|arrival|departure|begin|finish|until|since|issue|expiry|expiration)\\b", RegexOption.IGNORE_CASE)
+    private fun isRangeDateLabel(label: String): Boolean = label.isNotBlank() && RANGE_DATE_WORDS.containsMatchIn(label) &&
+        !Regex("birth|dob|born", RegexOption.IGNORE_CASE).containsMatchIn(label)
+
+    // Generated dates of one run, by date number (1 = first date on the page, 2 = second...). The day / month / year
+    // boxes of ONE date share its entry; a later date is always a different, later day (start date < end date).
+    private val generatedDobs = mutableMapOf<Int, java.time.LocalDate>()
+    private fun runDob(ordinal: Int = 1): String {
+        val n = if (ordinal > 1) ordinal else 1
+        val date = generatedDobs.getOrPut(n) {
+            val r = java.util.Random()
+            if (n == 1) java.time.LocalDate.of(1978 + r.nextInt(24), 1 + r.nextInt(12), 1 + r.nextInt(28))
+            else (generatedDobs[n - 1] ?: runDobDate(n - 1)).plusDays(30L + r.nextInt(300))
+        }
+        return "%02d/%02d/%04d".format(date.dayOfMonth, date.monthValue, date.year)
+    }
+    private val BIRTH_WORDS = Regex("birth|\\bdob\\b|born|\\bage\\b|bday", RegexOption.IGNORE_CASE)
+    private val OTHER_DATE_WORDS = Regex("target|comparison|compare|appointment|booking|delivery|travel|event|meeting|schedule|reservation|current|today|deadline|due date", RegexOption.IGNORE_CASE)
+    /** A date box that is plainly not a date of birth: its own words say what else it is, and none says "birth". */
+    private fun isOtherDate(label: String, name: String, domId: String): Boolean {
+        val words = "$label $name $domId"
+        if (BIRTH_WORDS.containsMatchIn(words)) return false
+        return isRangeDateLabel(label) || OTHER_DATE_WORDS.containsMatchIn(words)
+    }
+    private fun runDobDate(n: Int): java.time.LocalDate {
+        runDob(n)
+        return generatedDobs.getValue(n)
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -614,7 +793,7 @@ object AutomationEngine {
         return if (end < 0) s else s.substring(end + FRAME_SUFFIX.length)
     }
 
-    private fun fillParams(step: RecordedStep, value: String, humanize: Boolean, skipOpen: Boolean = false): JSONObject {
+    private fun fillParams(step: RecordedStep, value: String, humanize: Boolean, skipOpen: Boolean = false, multiIndex: Int = -1): JSONObject {
         val hints = listOf(step.placeholder, step.ariaLabel, step.displayLabel, step.fieldType)
             .map { it.trim() }.filter { it.isNotBlank() }.distinct()
         return JSONObject().apply {
@@ -628,6 +807,7 @@ object AutomationEngine {
             put("humanize", humanize)
             put("hudTop", hudPositionTop)
             if (skipOpen) put("skipOpen", true)
+            if (multiIndex >= 0) put("multiIndex", multiIndex)
         }
     }
 
@@ -653,7 +833,7 @@ object AutomationEngine {
     }
 
     private fun loadExecutor(): String? = executorJs ?: try {
-        appContext?.assets?.open("automation/automation_executor.js")?.bufferedReader()?.use { it.readText() }?.also { executorJs = it }
+        appContext?.assets?.open("automation/automation_executor.js")?.bufferedReader()?.use { it.readText() }?.let { dropdownModule() + "\n;\n" + it }?.also { executorJs = it }
     } catch (e: Exception) { null }
 
     /** Registers the executor as a document-start script, so it also exists inside iframes of every page load. */
@@ -695,9 +875,7 @@ object AutomationEngine {
     private suspend fun execStep(webView: WebView, kind: String, params: JSONObject, frameHost: String?): JSONObject {
         ensureExecutor(webView)
         val body = "return await window.__ddgExec.run(${JSONObject.quote(kind)}, $params, ${JSONObject.quote(frameHost ?: "")});"
-        val out = safeJsonObject(evaluateJsSuspend(webView, body, 40_000L))
-        hideKeyboard(webView)   // a step that focused a text box must never leave the soft keyboard up
-        return out
+        return safeJsonObject(evaluateJsSuspend(webView, body, 40_000L))
     }
 
     /**
@@ -726,19 +904,9 @@ object AutomationEngine {
                 up.source = InputDevice.SOURCE_TOUCHSCREEN
                 webView.dispatchTouchEvent(up)
                 up.recycle()
-                hideKeyboard(webView)
                 true
             }
         }
-    }
-
-    /** A real tap on a text box makes the soft keyboard pop up; while a script runs the keyboard must stay down. */
-    private fun hideKeyboard(webView: WebView) {
-        try {
-            val imm = webView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-            imm?.hideSoftInputFromWindow(webView.windowToken, 0)
-            webView.postDelayed({ try { imm?.hideSoftInputFromWindow(webView.windowToken, 0) } catch (_: Exception) {} }, 250)
-        } catch (_: Exception) {}
     }
 
     /** A slow real drag (no fling) from (x, y) to (x, y2), CSS pixels: moves a wheel picker exactly that far. */
@@ -775,6 +943,9 @@ object AutomationEngine {
         }
     }
 
+    /** joins the values of a multi-pick choice (must equal SEP in automation_dropdown.js) */
+    private val CHOICE_SEP = "\u2016"
+
     private val PICKER_BASES = setOf("country", "countrycode", "currency", "state", "choice", "dob", "dobyear", "dobmonth", "dobday")
 
     /** Looks at the text boxes typed earlier this pass; one that the page emptied meanwhile gets its value again. */
@@ -790,36 +961,141 @@ object AutomationEngine {
         }
     }
 
-    /** Types into whatever text field has the focus (after a real tap), the way a keyboard would: used for fields the page cannot reach. */
-    private suspend fun nativeType(webView: WebView, text: String): Boolean = withContext(kotlinx.coroutines.Dispatchers.Main) {
-        try {
-            webView.requestFocus()
-            val ic = webView.onCreateInputConnection(android.view.inputmethod.EditorInfo()) ?: return@withContext false
-            ic.commitText(text, 1)
-            hideKeyboard(webView)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "nativeType failed: ${e.message}")
-            false
+    /**
+     * A picker sheet (Mobiscroll / iOS style: Cancel ... Set) keeps its picks until "Set" is pressed. After the picks of a choice step, press it
+     * when such a sheet is on screen. Returns true when a sheet was found (and its confirm button pressed).
+     */
+    private suspend fun commitPickerSheet(webView: WebView, host: String?): Boolean {
+        var res = execStep(webView, "commitSheet", JSONObject(), host)
+        if (!res.optBoolean("found", false) && host != null) res = execStep(webView, "commitSheet", JSONObject(), "")
+        if (!res.optBoolean("found", false)) return false
+        if (!res.optBoolean("ok", false)) {
+            val n = res.optJSONObject("native")
+            if (n != null) nativeTap(webView, n)
         }
+        delay(400)
+        return true
     }
 
-    private suspend fun runFieldStep(webView: WebView, step: RecordedStep, value: String, humanize: Boolean): JSONObject {
+    /** A multi-pick choice holds several values joined by [CHOICE_SEP]: each one is picked in turn, the first from an empty selection. */
+    private suspend fun runFieldValues(webView: WebView, step: RecordedStep, value: String, humanize: Boolean): JSONObject {
+        val isChoice = step.fieldType == "choice"
+        if (!value.contains(CHOICE_SEP)) {
+            val one = runFieldStep(webView, step, value, humanize)
+            // a sheet only takes its picks when "Set" is pressed (the control shows nothing before that, so a failed check is expected)
+            if (isChoice && commitPickerSheet(webView, frameHostOf(step))) return JSONObject().put("ok", true).put("via", "picker sheet")
+            return gateChoice(webView, step, value, humanize, one)
+        }
+        val values = value.split(CHOICE_SEP).map { it.trim() }.filter { it.isNotBlank() }
+        var last = JSONObject().put("ok", false).put("err", "no value to pick")
+        val failed = ArrayList<String>()
+        for ((i, v) in values.withIndex()) {
+            last = runFieldStep(webView, step, v, humanize, multiIndex = i)
+            if (!last.optBoolean("ok", false)) failed.add(v)
+            delay(250)
+        }
+        if (isChoice && commitPickerSheet(webView, frameHostOf(step))) {
+            Log.d(TAG, "runFieldValues: picker sheet confirmed (${failed.size} of ${values.size} picks reported a failed check)")
+            return JSONObject().put("ok", true).put("via", "picker sheet")
+        }
+        return if (failed.isEmpty()) JSONObject().put("ok", true)
+        else JSONObject().put("ok", false).put("err", "could not pick: " + failed.joinToString(", ") + " (" + last.optString("err") + ")")
+    }
+
+    /**
+     * "ok" from the page script only says that a click was sent. After a choice step the control is read again: if it still shows something
+     * else (the list stayed open, "Select Option" is still there) the pick is tried once more, then made with a real tap on the open list.
+     * A control that shows no readable text (or no value that could be compared) keeps the answer the page script gave.
+     */
+    private suspend fun gateChoice(webView: WebView, step: RecordedStep, value: String, humanize: Boolean, res: JSONObject): JSONObject {
+        if (step.fieldType != "choice" || value.isBlank()) return res
+        val host = frameHostOf(step)
+        if (!res.optBoolean("ok", false)) {
+            // a failed pick: write the markup it faced to the log (adb logcat | grep "\[run\] diag"), so the next fix is made from the page and not from a guess
+            execStep(webView, "diag", fillParams(step, value, false), host)
+            return res
+        }
+        suspend fun look(): JSONObject { delay(350); return execStep(webView, "shown", fillParams(step, value, false), host) }
+        val a = look()
+        if (!a.optBoolean("found", false) || a.optBoolean("match", false) || a.optString("text").isBlank()) return res
+        Log.w(TAG, "gateChoice: step ${step.displayLabel} reported ok but the control shows \"${a.optString("text")}\" (wanted \"$value\"), trying again")
+        execStep(webView, "diag", fillParams(step, value, false), host)
+        val again = runFieldStep(webView, step, value, humanize)
+        val b = look()
+        if (b.optBoolean("match", false)) return JSONObject().put("ok", true).put("via", "second try")
+        // the list is left open under the control: pick from it, with a real tap when the page ignores clicks
+        val pk = execStep(webView, "pick", fillParams(step, value, humanize), host)
+        val n = pk.optJSONObject("native")
+        if (n != null) nativeTap(webView, n)
+        val c = look()
+        if (c.optBoolean("match", false)) return JSONObject().put("ok", true).put("via", "real tap on the open list")
+        if (c.optString("text").isBlank() && again.optBoolean("ok", false)) return again
+        return JSONObject().put("ok", false).put("err", "the control still shows \"${c.optString("text")}\" after the pick (wanted \"$value\")")
+    }
+
+    /** True only when the page answers that the mark is gone: a page that is busy (no answer) has not navigated. */
+    private suspend fun leftDocument(webView: WebView): Boolean =
+        evaluateJsSuspend(webView, "return window.__ddgNavMark ? 'y' : 'n';", 3000L).trim('"') == "n"
+
+    /**
+     * [execStep] for a step that may open another PAGE (a country picker that is a page of its own): the script dies with the old
+     * document and would never answer, so the call is given up as soon as the document is gone ({stage: "navigated"}).
+     */
+    private suspend fun execWatched(webView: WebView, kind: String, params: JSONObject, host: String?): JSONObject = coroutineScope {
+        markDoc(webView)
+        val call = async { execStep(webView, kind, params, host) }
+        while (call.isActive) {
+            delay(500)
+            if (call.isActive && leftDocument(webView)) {
+                call.cancel()
+                return@coroutineScope JSONObject().put("ok", false).put("stage", "navigated").put("err", "the page changed")
+            }
+        }
+        call.await()
+    }
+
+    /** The control opened its list as a new page: pick the row there, and wait for the form to come back. */
+    private suspend fun pickOnListPage(webView: WebView, step: RecordedStep, value: String, humanize: Boolean, multiIndex: Int): JSONObject {
+        suspend fun settle() { waitForPageReady(webView); ensureExecutor(webView) }
+        settle()
+        val params = fillParams(step, value, humanize, multiIndex = multiIndex)
+        var res = execWatched(webView, "pick", params, "")
+        var rounds = 0
+        while (res.optString("stage") == "scroll" && rounds++ < 40) {
+            val sw = res.optJSONObject("swipe") ?: break
+            if (!nativeSwipe(webView, sw)) break
+            delay(500)
+            res = execWatched(webView, "pick", params, "")
+        }
+        var chosen = res.optString("stage") == "navigated" || res.optBoolean("ok", false)
+        val n = res.optJSONObject("native")
+        if (!chosen && n != null) chosen = nativeTap(webView, n)
+        if (!chosen) {
+            markDoc(webView)
+            return JSONObject().put("ok", false).put("err", "could not pick on the list page: " + res.optString("err"))
+        }
+        // the row click leads back to the form: give it a moment to start, then wait for it
+        var waited = 0L
+        while (res.optString("stage") != "navigated" && waited < 2500L && !leftDocument(webView)) { delay(250); waited += 250 }
+        settle()
+        markDoc(webView)   // this navigation belongs to the step: the run must not treat it as a reload and redo earlier steps
+        val now = execStep(webView, "shown", fillParams(step, value, false), frameHostOf(step))
+        if (now.optBoolean("found", false) && now.optString("text").isNotBlank() && !now.optBoolean("match", false)) {
+            return JSONObject().put("ok", false).put("err", "picked on the list page, but the control shows \"${now.optString("text")}\" (wanted \"$value\")")
+        }
+        return JSONObject().put("ok", true).put("via", "list page")
+    }
+
+    private suspend fun runFieldStep(webView: WebView, step: RecordedStep, value: String, humanize: Boolean, multiIndex: Int = -1): JSONObject {
         val host = frameHostOf(step)
         var verifyHost = host
-        var res = execStep(webView, "fill", fillParams(step, value, humanize), host)
-
-        // 0) A field behind a closed shadow root: page script cannot reach it. Tap its recorded position for real, then type the text natively.
-        if (!res.optBoolean("ok", false) && res.optString("stage") == "typeat") {
-            val spot = res.optJSONObject("native")
-            if (spot != null && nativeTap(webView, spot)) {
-                delay(500)
-                res = if (nativeType(webView, value)) JSONObject().put("ok", true).put("via", "typed at the recorded position")
-                else JSONObject().put("ok", false).put("err", "tapped the field at its recorded position but nothing took the text (no field got the focus)")
-            } else {
-                res = JSONObject().put("ok", false).put("err", "could not tap the field at its recorded position")
-            }
-            return res
+        val picker = VaultRepository.splitOrdinal(step.fieldType).first.let { it in PICKER_BASES && !it.startsWith("dob") }
+        var res = if (picker) execWatched(webView, "fill", fillParams(step, value, humanize, multiIndex = multiIndex), host)
+        else execStep(webView, "fill", fillParams(step, value, humanize, multiIndex = multiIndex), host)
+        if (picker && !res.optBoolean("ok", false)) {
+            // a page change that is only just starting: give it a moment before the page on screen is read as the old one
+            if (res.optString("stage") != "navigated") delay(700)
+            if (res.optString("stage") == "navigated" || leftDocument(webView)) return pickOnListPage(webView, step, value, humanize, multiIndex)
         }
 
         // 1) The trigger of a custom list ignored dispatched clicks (the list never opened): tap it for real, then pick.
@@ -827,10 +1103,10 @@ object AutomationEngine {
             val trigger = res.optJSONObject("native")
             if (trigger != null && nativeTap(webView, trigger)) {
                 delay(700)
-                res = execStep(webView, "fill", fillParams(step, value, humanize, skipOpen = true), host)
+                res = execStep(webView, "fill", fillParams(step, value, humanize, skipOpen = true, multiIndex = multiIndex), host)
                 if (!res.optBoolean("ok", false) && res.optJSONObject("native") == null && host != null) {
                     // The list may be drawn outside the frame that holds its trigger: look for it in the top page.
-                    val top = execStep(webView, "pick", fillParams(step, value, humanize), "")
+                    val top = execStep(webView, "pick", fillParams(step, value, humanize, multiIndex = multiIndex), "")
                     if (top.optBoolean("ok", false) || top.optJSONObject("native") != null) { res = top; verifyHost = null }
                 }
             } else {
@@ -850,9 +1126,14 @@ object AutomationEngine {
                 tap != null -> nativeTap(webView, tap)
                 else -> false
             }
-            if (!acted) break
+            if (!acted) {
+                // say WHICH move the app refused: without the numbers a refused drag and a page that ignores drags look the same
+                val m = sw ?: tap
+                if (m != null) res.put("err", res.optString("err") + " (refused: x=${m.optInt("x")} y=${m.optInt("y")} to ${m.optInt("y2")}, dpr=${m.optDouble("dpr")}, view ${webView.width}x${webView.height})")
+                break
+            }
             delay(150)   // the page script waits for the wheel to settle itself
-            res = execStep(webView, "fill", fillParams(step, value, humanize), host)
+            res = execStep(webView, "fill", fillParams(step, value, humanize, multiIndex = multiIndex), host)
         }
 
         // 1c) A long list (country codes) that will not scroll from script: real drags up the list, one page at a time
@@ -862,9 +1143,9 @@ object AutomationEngine {
             val sw = res.optJSONObject("swipe") ?: break
             if (!nativeSwipe(webView, sw)) break
             delay(500)
-            res = execStep(webView, "fill", fillParams(step, value, humanize, skipOpen = true), host)
+            res = execStep(webView, "fill", fillParams(step, value, humanize, skipOpen = true, multiIndex = multiIndex), host)
             if (!res.optBoolean("ok", false) && res.optString("stage") != "scroll" && res.optJSONObject("native") == null && host != null) {
-                val top = execStep(webView, "pick", fillParams(step, value, humanize), "")
+                val top = execStep(webView, "pick", fillParams(step, value, humanize, multiIndex = multiIndex), "")
                 if (top.optBoolean("ok", false) || top.optJSONObject("native") != null || top.optString("stage") == "scroll") { res = top; verifyHost = null }
             }
         }
@@ -886,8 +1167,22 @@ object AutomationEngine {
         return res
     }
 
-    // ---- temporary e-mail (script toggle "Temporary e-mail (Mail.tm)"): the client and the OTP reader existed, but nothing ever called them ----
+    /** steps skipped during the current run, shown when it finishes */
+    private val runSkipNotes = ArrayList<String>()
+
+    // ---- temporary e-mail (script toggle "Temporary e-mail (Mail.tm)")
     private var testMail: EmailVerificationHandler? = null
+    private const val MAIL_CODE_TIMEOUT_MS = 120_000L
+
+    private fun baseOf(fieldType: String): String = VaultRepository.splitOrdinal(fieldType).first.lowercase()
+
+    /** The inbox is only used when the script types an e-mail address somewhere: without that nothing can ever arrive in it. */
+    private fun usesTestMail(script: AutomationScript): Boolean = script.tempEmail && script.steps.any {
+        it.kind == StepKind.Field && it.customValue.isBlank() && baseOf(it.fieldType).startsWith("email")
+    }
+
+    /** Data types the inbox supplies, so My Data needs no entry for them and none is ticked as used. */
+    private fun suppliedByTestMail(base: String): Boolean = base.startsWith("email") || base == "confirmemail" || base == "otp"
 
     private fun closeTestMail() {
         val old = testMail ?: return
@@ -895,51 +1190,60 @@ object AutomationEngine {
         CoroutineScope(Dispatchers.IO).launch { try { old.close() } catch (_: Exception) {} }
     }
 
-    /** A new disposable inbox for this run cycle, only when the script asks for it and actually has an e-mail or code box. */
-    private suspend fun openTestMail(script: AutomationScript) {
+    /** A new inbox for this run cycle. False = the script needs one and it could not be created (the run must not go on). */
+    private suspend fun openTestMail(script: AutomationScript): Boolean {
         closeTestMail()
-        if (!script.tempEmail) return
-        val wanted = script.steps.any {
-            val b = VaultRepository.splitOrdinal(it.fieldType).first.lowercase()
-            it.kind == StepKind.Field && (b == "otp" || b.startsWith("email"))
-        }
-        if (!wanted) return
+        if (!usesTestMail(script)) return true
         updateStatus("Creating a temporary e-mail inbox...")
         val handler = EmailVerificationHandler(MailTmProvider(), VerificationDomainAllowlist(emptyList()), { Log.d(TAG, it) })
-        try {
+        return try {
             val address = handler.createInbox()
             testMail = handler
             updateStatus("Temporary e-mail: $address")
+            true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "temporary e-mail failed: ${e.message}")
             updateStatus("Temporary e-mail could not be created: ${e.message}")
+            false
         }
     }
 
-    /** The inbox address for an e-mail box, the received code for an "otp" box; null = not a mail field (use the data). */
-    private suspend fun testMailValue(step: RecordedStep, base: String): String? {
-        val mail = testMail ?: return null
-        if (step.customValue.isNotBlank()) return null
-        val b = base.lowercase()
-        if (b.startsWith("email")) return mail.address
-        if (b != "otp") return null
+    /** Waits for a message that holds ONE readable code; welcome mails and the like are passed over. null = no code in time. */
+    private suspend fun awaitMailCode(mail: EmailVerificationHandler): String? {
         updateStatus("Waiting for the code in ${mail.address}...")
-        return try {
-            when (val found = mail.extractOtp(mail.awaitMessage(90_000L))) {
-                is OtpResult.Found -> found.code
-                else -> { updateStatus("A message arrived, but no single code could be read from it"); "" }
+        val deadline = SystemClock.elapsedRealtime() + MAIL_CODE_TIMEOUT_MS
+        while (true) {
+            val left = deadline - SystemClock.elapsedRealtime()
+            if (left <= 0) break
+            try {
+                val found = mail.extractOtp(mail.awaitMessage(left))
+                if (found is OtpResult.Found) return found.code
+                updateStatus("A message without a readable code arrived, waiting for the next one...")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: EmailProviderException) {
+                Log.w(TAG, "temporary e-mail: ${e.kind} ${e.message}")
+                if (e.kind == EmailErrorKind.TIMEOUT || e.kind == EmailErrorKind.INBOX_UNAVAILABLE) break
+                delay(3_000)   // a network hiccup or rate limit: keep trying until the deadline
+            } catch (e: Exception) {
+                Log.w(TAG, "temporary e-mail: ${e.message}")
+                delay(3_000)
             }
-        } catch (e: Exception) {
-            updateStatus("No code: ${e.message}")
-            ""
         }
+        updateStatus("No code arrived in ${mail.address}")
+        return null
     }
 
     private suspend fun runScriptExecution(
         script: AutomationScript,
         config: AutomationConfig,
         navigateFirstCycle: Boolean = true,
+        resume: ResumePoint? = null,
     ) {
+        if (resume == null) runSkipNotes.clear()
+        var pendingResume = resume
         val webView = currentWebView?.get() ?: run {
             Log.e(TAG, "runScriptExecution: webView is null")
             return
@@ -952,9 +1256,12 @@ object AutomationEngine {
         Log.d(TAG, "runScriptExecution: script=${script.name}, steps=${script.steps.size}, target=${config.targetRepeatCount}, navigateFirstCycle=$navigateFirstCycle")
 
         while (completed < config.targetRepeatCount && scope.isActive) {
-            recentFilled.clear()
-            filledByBase.clear()
-            generatedDob = null
+            val rp = pendingResume; pendingResume = null
+            if (rp == null) {
+                recentFilled.clear()
+                filledByBase.clear()
+                generatedDobs.clear()
+            }
             // fields of the same type on one page (two dates of birth...) each need their own value
             // The 2nd one gets its own data pool: "dob", "dob2", "dob3"...
             val needs = mutableMapOf<String, Int>()
@@ -970,9 +1277,13 @@ object AutomationEngine {
                 slotOf[i] = slot
                 // day / month / year selects of one date all draw from ONE entry of the "dob" (2nd date: "dob2") pool
                 val pool = if (base == "dobyear" || base == "dobmonth" || base == "dobday") "dob" + (if (ord > 1) ord.toString() else "") else slot
-                if (!CONFIRM_OF.containsKey(base)) needs[pool] = 1   // a confirm box repeats its e-mail / phone / password: no data of its own
+                if (!CONFIRM_OF.containsKey(base) && !(usesTestMail(script) && suppliedByTestMail(base))) needs[pool] = 1   // a confirm box repeats its e-mail / phone / password: no data of its own
             }
-            val firstProfile = VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs)
+            // a script with nothing to type from a dataset (only choices / clicks) runs with an empty profile
+            val firstProfile = if (rp != null) rp.activeProfile
+            else if (needs.isEmpty()) VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs)
+                ?: ActiveAutomationProfile(consumed = emptyMap(), fields = emptyMap())
+            else VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs)
             if (firstProfile == null) {
                 updateStatus("All selected recurring groups are empty or used.")
                 _dataExhaustedState.postValue(true)
@@ -982,14 +1293,18 @@ object AutomationEngine {
 
             var activeProfile: ActiveAutomationProfile = firstProfile
 
-            val defaultProfile = if (!config.defaultGroupName.isNullOrBlank() && !config.groupNames.contains(config.defaultGroupName)) {
+            val defaultProfile = if (rp != null) rp.defaultProfile
+            else if (!config.defaultGroupName.isNullOrBlank() && !config.groupNames.contains(config.defaultGroupName)) {
                 VaultRepository.acquireMergedProfile(listOf(config.defaultGroupName), "default", needs)
             } else activeProfile
 
             updateState(AutomationState.NAVIGATING)
-            updateStatus("Loading ${script.url}...")
-            markDoc(webView)
-            val loadedNew = ensureOnUrl(webView, script.url, forceReload = !isFirst || navigateFirstCycle || needsFrames)
+            // Resume: the page is where the run left it; never reload it (the typed values would be lost)
+            val loadedNew = if (rp != null) false else {
+                updateStatus("Loading ${script.url}...")
+                markDoc(webView)
+                ensureOnUrl(webView, script.url, forceReload = !isFirst || navigateFirstCycle || needsFrames)
+            }
             isFirst = false
             if (loadedNew) {
                 // wait until the NEW document has replaced the old one before judging "ready"
@@ -1001,23 +1316,33 @@ object AutomationEngine {
             ensureExecutor(webView)
             markDoc(webView)
 
-            openTestMail(script)
+            if (rp == null || (testMail == null && usesTestMail(script))) {
+                if (!openTestMail(script)) {
+                    updateState(AutomationState.ERROR)
+                    removeExecutorScript()
+                    return
+                }
+            }
 
             var lastError = ""
-            var stepIdx = 0
-            var segmentStart = 0       // first step since the last navigation: replayed if the page reloads under us
-            var reloadRecoveries = 0
-            val typedText = ArrayList<Pair<Int, String>>()   // text boxes typed this pass (a country pick may wipe them)
-            val loopPass = HashMap<String, Int>()   // loop step id -> passes of its block already done this cycle
+            var skippedSteps = rp?.skippedSteps ?: 0
+            var stepIdx = rp?.stepIdx ?: 0
+            var segmentStart = rp?.segmentStart ?: 0       // first step since the last navigation: replayed if the page reloads under us
+            var reloadRecoveries = rp?.reloadRecoveries ?: 0
+            val typedText = ArrayList<Pair<Int, String>>(rp?.typedText ?: emptyList())   // text boxes typed this pass (a country pick may wipe them)
+            val loopPass = HashMap<String, Int>(rp?.loopPass ?: emptyMap())   // loop step id -> passes of its block already done this cycle
             var loopJumpTo = -1
 
             while (stepIdx < script.steps.size) {
                 loopJumpTo = -1
                 val step = script.steps[stepIdx]
+                dialogAnswer = step.dialogAnswer
                 if (!scope.isActive) {
                     Log.d(TAG, "runScriptExecution: scope cancelled at step $stepIdx")
                     return
                 }
+                // where a Pause would leave us: this step is redone on Resume
+                resumePoint = ResumePoint(script, stepIdx, segmentStart, activeProfile, defaultProfile, ArrayList(typedText), HashMap(loopPass), skippedSteps, reloadRecoveries)
                 if (step.kind == StepKind.Field || step.kind == StepKind.ClickNext) {
                     if (!docAlive(webView)) {
                         // the page reloaded / navigated by itself: whatever was typed into the old page is gone
@@ -1047,13 +1372,41 @@ object AutomationEngine {
                         val mirrored = if (step.customValue.isBlank()) CONFIRM_OF[stBase]?.let { src ->
                             filledByBase[src]?.let { l -> l.getOrNull(stOrd - 1) ?: l.lastOrNull() }
                         } else null
-                        val fromMail = testMailValue(step, stBase)
-                        val valToFill = fromMail ?: mirrored ?: resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx])
+                        // a code step asks the person when it was recorded so, and also when no data holds a code for it (a step whose
+                        // type was changed to "OTP" by hand, or an older script): a run must not skip the box in silence
+                        val isCode = VaultRepository.splitOrdinal(step.fieldType).first == "otp"
+                        val mail = testMail
+                        // the inbox wins over My Data; a fixed value typed into the step still wins over the inbox
+                        val fromMail: String? = when {
+                            mail == null -> null
+                            isCode && (step.customValue.isBlank() || step.customValue == ASK_ME) -> awaitMailCode(mail)
+                            step.customValue.isBlank() && (stBase.startsWith("email") || stBase == "confirmemail") -> mail.address
+                            else -> null
+                        }
+                        val asksCode = fromMail == null && isCode && (step.customValue == ASK_ME ||
+                            (step.customValue.isBlank() && (mail != null || resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx]).isBlank())))
+                        val valToFill = if (asksCode) {
+                            if (ownedSessionWebView != null) {
+                                // nobody can type into a background run: fail it with the reason instead of waiting for ever
+                                updateStatus("This step needs a verification code and none is available. Run the script visibly, or use a temporary e-mail.")
+                                closeTestMail()
+                                updateState(AutomationState.ERROR)
+                                removeExecutorScript()
+                                return
+                            }
+                            updateStatus("Waiting for the verification code...")
+                            Log.d(TAG, "field step ${stepIdx + 1}: asking the person for the verification code")
+                            awaitOtp(step.displayLabel) ?: run {
+                                updateStatus("No verification code entered: stopped.")
+                                stopAutomation()
+                                return
+                            }
+                        } else fromMail ?: mirrored ?: resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx])
                         updateStatus("Filling ${step.displayLabel}" + (if (slotOf[stepIdx].isNotBlank()) " [${slotOf[stepIdx]}]" else "") + "...")
                         Log.d(TAG, "field step ${stepIdx + 1}: type=${step.fieldType} slot=${slotOf[stepIdx]} value=$valToFill")
                         if (config.humanize) delay(Random.nextLong(500, 3000))
 
-                        val res = runFieldStep(webView, step, valToFill, config.humanize)
+                        val res = runFieldValues(webView, step, valToFill, config.humanize)
                         val ok = res.optBoolean("ok", false)
                         if (!ok) {
                             lastError = res.optString("err").ifBlank { "no result from page (timeout)" }
@@ -1090,7 +1443,7 @@ object AutomationEngine {
                     StepKind.DeleteCookies -> {
                         updateState(AutomationState.CLEARING_DATA)
                         updateStatus("Deleting site data...")
-                        if (onShowFireDialog != null) {
+                        if (onShowFireDialog != null && ownedSessionWebView == null) {
                             try {
                                 suspendCancellableCoroutine<Unit> { cont ->
                                     fireDialogContinuation = cont
@@ -1182,7 +1535,22 @@ object AutomationEngine {
                         true
                     }
 
+                    StepKind.RefreshPage -> {
+                        updateStatus("Refreshing the page...")
+                        markDoc(webView)
+                        withContext(Dispatchers.Main) { webView.reload() }
+                        // wait until the NEW document has replaced the old one, then until it has loaded
+                        var w = 0L
+                        while (w < 6000L && docAlive(webView)) { delay(200); w += 200 }
+                        waitForPageReady(webView)
+                        ensureExecutor(webView)
+                        markDoc(webView)
+                        segmentStart = stepIdx + 1   // what was typed before the refresh is gone on purpose: never redo it
+                        true
+                    }
+
                     StepKind.CaptchaWait -> {
+                        resumePoint = resumePoint?.copy(stepIdx = stepIdx + 1)   // after the person solved it: carry on with the NEXT step
                         _captchaState.postValue(true)
                         updateState(AutomationState.WAITING_CAPTCHA_HUMAN)
                         return
@@ -1227,28 +1595,33 @@ object AutomationEngine {
                 }
 
                 if (!stepOk) {
-                    val msg = ("Failed at step ${stepIdx + 1}: ${step.displayLabel}" +
+                    // One step that does not work (a date wheel that never answers, a field the page removed) must not throw away the
+                    // steps that would still work: wait a moment, skip it, carry on with the next one.
+                    val msg = ("Skipped step ${stepIdx + 1}: ${step.displayLabel}" +
                         if (lastError.isNotBlank()) " — $lastError" else "").take(160)
-                    Log.e(TAG, "runScriptExecution: $msg")
+                    Log.w(TAG, "runScriptExecution: $msg")
+                    skippedSteps++
+                    runSkipNotes.add("${stepIdx + 1}. ${step.displayLabel}")
                     updateStatus(msg)
-                    updateState(AutomationState.ERROR)
-                    removeExecutorScript()
-                    return
+                    delay(STEP_FAIL_WAIT_MS)
                 }
                 stepIdx = if (loopJumpTo >= 0) loopJumpTo else stepIdx + 1
             }
 
-            VaultRepository.markProfileUsed(activeProfile)
+            resumePoint = null
+            val fromInbox = usesTestMail(script)
+            VaultRepository.markProfileUsed(activeProfile) { fromInbox && suppliedByTestMail(it) }
             completed++
             hudCompleted = completed
             updateProgress(completed, config.targetRepeatCount)
-            Log.d(TAG, "runScriptExecution: cycle complete $completed / ${config.targetRepeatCount}")
+            Log.d(TAG, "runScriptExecution: cycle complete $completed / ${config.targetRepeatCount} (skipped steps: $skippedSteps)")
             delay(500)
         }
 
         closeTestMail()
         updateState(AutomationState.COMPLETED)
-        updateStatus("Finished $completed / ${config.targetRepeatCount}")
+        updateStatus("Finished $completed / ${config.targetRepeatCount}" +
+            if (runSkipNotes.isNotEmpty()) " - skipped ${runSkipNotes.size} step(s): " + runSkipNotes.joinToString("; ").take(160) else "")
         removeExecutorScript()
         webView.evaluateJavascript("try { window.__automation_active = false; } catch(_) {}", null)
         onAutomationFinished?.invoke(completed)
@@ -1384,8 +1757,9 @@ object AutomationEngine {
         hudGroupName = config.groupNames.joinToString(", ")
         updateProgress(0, config.targetRepeatCount)
         updateState(AutomationState.NAVIGATING)
-        hudMode = HudMode.Running
-        hudVisible = true
+        hudMode = if (ownedSessionWebView == null) HudMode.Running else HudMode.Hidden
+        hudVisible = ownedSessionWebView == null
+        closeTestMail()
         _captchaState.postValue(false)
         _dataExhaustedState.postValue(false)
         val webView = currentWebView?.get()
@@ -1411,7 +1785,10 @@ object AutomationEngine {
         try {
             val url = webView.url.orEmpty()
             if (url.isNotBlank()) {
-                val cm = CookieManager.getInstance()
+                val profile = if (webView === ownedSessionWebView && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                    try { WebViewCompat.getProfile(webView) } catch (_: Exception) { null }
+                } else null
+                val cm = profile?.cookieManager ?: CookieManager.getInstance()
                 val host = try { android.net.Uri.parse(url).host.orEmpty() } catch (_: Exception) { "" }
                 // the host and every parent domain ("a.b.example.com" -> ".b.example.com", ".example.com"): logins often live on the parent
                 val domains = ArrayList<String>()
@@ -1433,7 +1810,7 @@ object AutomationEngine {
                 try {
                     val uri = android.net.Uri.parse(url)
                     val origin = uri.scheme + "://" + uri.host + (if (uri.port > 0) ":" + uri.port else "")
-                    WebStorage.getInstance().deleteOrigin(origin)
+                    (profile?.webStorage ?: WebStorage.getInstance()).deleteOrigin(origin)
                 } catch (_: Exception) {}
             }
             webView.clearCache(true); webView.clearFormData(); webView.clearHistory()
@@ -1565,7 +1942,7 @@ object AutomationEngine {
                 return
             }
             // content is there but readyState never reaches "complete" (a hanging tracker): do not wait for it forever
-            if (state == "interactive" && waited >= 5_000L) {
+            if (state == "interactive" && waited >= 8_000L) {
                 Log.d(TAG, "Page usable: still interactive, progress=$progress waited=${waited}ms")
                 return
             }
@@ -1577,9 +1954,8 @@ object AutomationEngine {
             if (state == "ok" || state == "loaded" || state == "busy") {
                 if (loadedSince == 0L) loadedSince = now
                 // "loaded": content is there but the page keeps changing (ticker / ads): short grace period.
-                // "busy": a spinner / skeleton / request is really running: wait longer before giving up.
-                // Short graces: every step waits for its own element anyway, so waiting here for ads and trackers only slowed the run down.
-                val grace = if (state == "busy") 6_000L else if (progress >= 100) 1_200L else 2_000L
+                // "busy": a spinner / skeleton / request is really running: wait much longer before giving up.
+                val grace = if (state == "busy") 10_000L else if (progress >= 100) 2_500L else 4_000L
                 if (now - loadedSince >= grace) {
                     Log.d(TAG, "Page usable: progress=$progress state=$state waited=${waited}ms (grace ${grace}ms)")
                     return
@@ -1613,8 +1989,8 @@ object AutomationEngine {
             })();
         """.trimIndent()
         withContext(Dispatchers.Main) { webView.evaluateJavascript(wrapped, null) }
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
-        asyncBridge.pending.remove(callId)
+        // removed on cancel too: execWatched gives up a call whose document is gone
+        val result = try { withTimeoutOrNull(timeoutMs) { deferred.await() } } finally { asyncBridge.pending.remove(callId) }
         if (result == null) {
             Log.w(TAG, "evaluateJsSuspend timed out after ${timeoutMs}ms (page navigating, or AutomationAsync bridge not attached before the page loaded?)")
         }
@@ -1633,7 +2009,7 @@ object AutomationEngine {
             Toast.makeText(appContext, "Recording cancelled", Toast.LENGTH_SHORT).show()
         }
         activeTabId = tabId
-        webViewByTab[tabId]?.get()?.let { currentWebView = WeakReference(it) }
+        if (ownedSessionWebView == null) webViewByTab[tabId]?.get()?.let { currentWebView = WeakReference(it) }
         _detectedFieldCount.postValue(0)
     }
 
@@ -1655,6 +2031,7 @@ object AutomationEngine {
     }
 
     fun onOmnibarBotIconClicked() {
+        if (busyWithBackgroundRun()) return
         when (hudMode) {
             HudMode.Recording -> return
             HudMode.Running -> { visibleWebView()?.let { mountHudOverlayIfNeeded(it); hudVisible = true } }
@@ -1695,7 +2072,9 @@ object AutomationEngine {
     }
 
     fun startRecording() {
+        if (busyWithBackgroundRun()) return
         Log.d(TAG, "startRecording called. Current mode=$hudMode")
+        clearPendingSession(); fidAlias.clear(); stepOrigin.clear(); stepPage.clear(); lastDdBase = ""   // a new recording never inherits a pending dropdown
         if (hudMode == HudMode.Recording) {
             currentWebView?.get()?.let { installRecorder(it) }
             hudRecordingPaused = false
@@ -1763,6 +2142,7 @@ object AutomationEngine {
     }
 
     fun cancelRecording() {
+        clearPendingSession(); fidAlias.clear()
         Log.d(TAG, "cancelRecording called")
         currentWebView?.get()?.evaluateJavascript("try { window.__automationRecorderStop(); } catch(_) {}", null)
         removeRecorderHandler()
@@ -1782,9 +2162,12 @@ object AutomationEngine {
     } catch (_: Exception) { -1 }
 
     /** Tells the page what happened to a captured tap, so the on-screen toast shows the truth. */
+    private var ackTab: String? = null   // the tab whose tap is being handled (set by onRecorderElementCaptured, main thread)
+    private fun webViewOfTab(tabId: String?): WebView? = tabId?.let { webViewByTab[it]?.get() } ?: activeTabId?.let { webViewByTab[it]?.get() } ?: currentWebView?.get()
     private fun ackRecorder(seq: Int, ok: Boolean, msg: String) {
         if (seq < 0) return
-        val webView = currentWebView?.get() ?: return
+        val webView = webViewOfTab(ackTab) ?: return
+        Log.d(TAG, "ack tab=$ackTab seq=$seq ok=$ok msg=$msg")
         val safe = msg.replace("\\", " ").replace("'", " ").replace("\n", " ").replace("\r", " ")
         webView.post {
             webView.evaluateJavascript(
@@ -1819,7 +2202,8 @@ object AutomationEngine {
     }
 
     private fun pollRecorderOnce() {
-        val webView = currentWebView?.get() ?: return
+        val pollTab = activeTabId
+        val webView = webViewOfTab(pollTab) ?: return
         webView.evaluateJavascript(
             "(function(){try{return window.__automationRecorderDrain ? window.__automationRecorderDrain() : '';}catch(e){return '';}})()"
         ) { raw ->
@@ -1830,7 +2214,7 @@ object AutomationEngine {
                 val arr = JSONArray(text)
                 Log.d(TAG, "recorder poll: pulled ${arr.length()} queued tap(s) from the page")
                 for (i in 0 until arr.length()) {
-                    onRecorderElementCaptured(arr.getJSONObject(i).toString(), activeTabId)
+                    onRecorderElementCaptured(arr.getJSONObject(i).toString(), pollTab)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "recorder poll parse fail: ${e.message}")
@@ -1844,6 +2228,8 @@ object AutomationEngine {
             return
         }
         val seq = peekRecorderSeq(json)
+        ackTab = tabId
+        Log.d(TAG, "tap received tab=$tabId seq=$seq")
 
         if (hudMode != HudMode.Recording) {
             Log.w(TAG, "DROPPED tap: mode=$hudMode is not Recording (tabId=$tabId)")
@@ -1859,26 +2245,36 @@ object AutomationEngine {
         try {
             val obj = JSONObject(json)
             val kindRaw = obj.optString("kind", "Field")
+            if (kindRaw.equals("session", ignoreCase = true)) {
+                val sf = fidOf(obj.optString("fid", ""))
+                if (obj.optString("op") == "open") {
+                    val u = sanitizeString(obj.optString("url", ""), 300).ifBlank { webViewOfTab(tabId)?.url.orEmpty() }
+                    ddSession = DdSession(sf, sanitizeString(obj.optString("type", ""), 30), u, sanitizeString(obj.optString("css", ""), 300), System.currentTimeMillis())
+                    Log.d(TAG, "Session: open fid=$sf type=${ddSession?.type} opener=$u tab=$tabId")
+                } else if (ddSession?.fid == sf) { Log.d(TAG, "Session: end fid=$sf tab=$tabId"); ddSession = null }
+                ackRecorder(seq, true, "pending session")
+                return
+            }
             // the person picked an option in a recorded drop-down AFTER tapping it: remember what was chosen
             if (kindRaw.equals("update", ignoreCase = true) && obj.optString("op") == "choice") {
                 val fh = sanitizeString(obj.optString("frameHost", ""), 120)
                 val css = sanitizeString(obj.optString("cssSelector", ""), 500)
                 val key = if (fh.isNotBlank()) "$FRAME_PREFIX$fh$FRAME_SUFFIX$css" else css
-                val chosen = sanitizeString(obj.optString("chosen", ""), 90)
+                val chosen = sanitizeString(obj.optString("chosen", ""), 600)
                 // makeChoice: a small list (a few options, no scrolling) was opened and one option picked: whatever the tap was first
                 // recorded as (a button, "country code" by mistake...) is a CHOICE that remembers the option
                 val makeChoice = obj.optBoolean("makeChoice", false)
                 // the unique id the recorder gave this tap: a pick can only ever update the step of the control that was tapped
-                val fid = sanitizeString(obj.optString("fid", ""), 60)
+                val fid = fidOf(obj.optString("fid", ""))
                 val target = if (fid.isNotBlank()) hudRecordedSteps.lastOrNull { it.fid == fid && (it.kind == StepKind.Field || it.kind == StepKind.ClickNext) }
                 else hudRecordedSteps.lastOrNull { it.kind == StepKind.Field && it.fieldType == "choice" && it.cssSelector == key }
                     ?: if (makeChoice) hudRecordedSteps.lastOrNull { (it.kind == StepKind.ClickNext || it.kind == StepKind.Field) && it.cssSelector == key } else null
                 if (target == null || chosen.isBlank()) { ackRecorder(seq, false, "no choice step to update"); return }
                 hudRecordedSteps = hudRecordedSteps.map {
                     if (it.id != target.id) it
-                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen, displayLabel = sanitizeString(choiceTitle(chosen), 100))
+                    else if (it.fieldType == "choice") it.copy(buttonLabel = chosen)
                     else it.copy(kind = StepKind.Field, fieldType = "choice", buttonLabel = chosen, verified = true,
-                        displayLabel = sanitizeString(choiceTitle(chosen), 100))
+                        displayLabel = sanitizeString("Choose " + choiceFieldName(it, obj, chosen), 100))
                 }
                 ackRecorder(seq, true, "choice: $chosen")
                 return
@@ -1889,7 +2285,7 @@ object AutomationEngine {
                 val css = sanitizeString(obj.optString("cssSelector", ""), 500)
                 val key = if (fh.isNotBlank()) "$FRAME_PREFIX$fh$FRAME_SUFFIX$css" else css
                 val t = FieldTypeMapper.normalizeLooksLike(sanitizeString(obj.optString("fieldType", ""), 50))
-                val fidR = sanitizeString(obj.optString("fid", ""), 60)
+                val fidR = fidOf(obj.optString("fid", ""))
                 val target = if (fidR.isNotBlank()) hudRecordedSteps.lastOrNull { it.fid == fidR && (it.kind == StepKind.ClickNext || it.kind == StepKind.Field) }
                 else hudRecordedSteps.lastOrNull { (it.kind == StepKind.ClickNext || it.kind == StepKind.Field) && it.cssSelector == key }
                 if (target == null || t.isBlank()) { ackRecorder(seq, false, "no step to retype"); return }
@@ -1898,7 +2294,7 @@ object AutomationEngine {
                 }
                 val ord = sameBefore + 1
                 val canon = if (ord in 2..9) t + ord else t
-                var lbl = FieldTypeMapper.fieldRowLabel(t, "")
+                var lbl = FieldTypeMapper.stepName(t, "")
                 if (ord in 2..9) lbl = if (lbl.endsWith(" Input")) lbl.removeSuffix(" Input") + " $ord Input" else "$lbl $ord"
                 hudRecordedSteps = hudRecordedSteps.map {
                     if (it.id == target.id) it.copy(kind = StepKind.Field, fieldType = canon, displayLabel = sanitizeString(lbl, 100), buttonLabel = "", verified = true) else it
@@ -1960,7 +2356,6 @@ object AutomationEngine {
                 ackRecorder(seq, false, "duplicate tap")
                 return
             }
-            val prevRecordedAt = lastRecordedAt
             lastRecordedAt = now
 
             val basePlain = when {
@@ -1968,6 +2363,38 @@ object AutomationEngine {
                 learnedType != null -> learnedType
                 looksLike.lowercase() in PASS_THROUGH_TYPES -> looksLike.lowercase()
                 else -> FieldTypeMapper.normalizeLooksLike(looksLike)
+            }
+            // a date box that is not about a birth ("Check-in", "Date and time") is still a date field (dob, dob2...), but keeps the page's words as its name
+            val otherDate = basePlain == "dob" && learnedType == null && (isOtherDate(obj.optString("displayLabel", ""), name, domId) ||
+                (obj.optString("domType").lowercase() in setOf("datetime-local", "month", "week") && !BIRTH_WORDS.containsMatchIn("${obj.optString("displayLabel", "")} $name $domId")))
+            val baseNow = VaultRepository.splitOrdinal(basePlain).first
+            val curUrl = webViewOfTab(tabId)?.url.orEmpty()
+            // the same dropdown again: same type + same frame + same selector (or same label on the same origin, or within 1.5 s: zomato's flag and +NN are two taps of ONE control)
+            if (stepKind == StepKind.Field && baseNow in DD_TYPES) {
+                val frameTag = if (frameHost.isNotBlank()) "$FRAME_PREFIX$frameHost$FRAME_SUFFIX" else ""
+                fun sameFrame(s: RecordedStep) = if (frameTag.isNotBlank()) s.cssSelector.startsWith(frameTag) else !s.cssSelector.startsWith(FRAME_PREFIX)
+                val lbl = obj.optString("displayLabel", "").trim()
+                val origin = originOf(curUrl)
+                val distinctControl = obj.optBoolean("distinctControl", false)
+                val dup = hudRecordedSteps.lastOrNull {
+                    it.kind == StepKind.Field && VaultRepository.splitOrdinal(it.fieldType).first == baseNow && sameFrame(it) && (
+                        it.cssSelector == storedCss ||
+                        // a control the recorder saw as ANOTHER element than the dropdowns recorded before it (a second "Select Country") is
+                        // a step of its own: the rules below only fold the taps of ONE control (its flag, arrow, inner box)
+                        (!distinctControl && (
+                            (lbl.isNotBlank() && origin.isNotBlank() && stepOrigin[it.id] == origin && it.displayLabel.contains(lbl, true)) ||
+                            // a country / dial-code / currency picker exists once per page: reopened after its list page, the control shows the last pick
+                            (baseNow in ONCE_PER_PAGE && curUrl.isNotBlank() && stepPage[it.id] == pageKey(curUrl)) ||
+                            (baseNow == lastDdBase && lastDdFrame == frameTag && now - lastDdAt < 1500L))))
+                }
+                if (dup != null) {
+                    lastDdAt = now; lastDdBase = baseNow; lastDdFrame = frameTag
+                    if (fidIn.isNotBlank() && fidIn != dup.fid) fidAlias[fidIn] = dup.fid
+                    Log.d(TAG, "DROPPED tap: same dropdown as step #${dup.sequenceIndex} (type=$baseNow css=$storedCss tab=$tabId)")
+                    ackRecorder(seq, false, "same dropdown")
+                    return
+                }
+                lastDdAt = now; lastDdBase = baseNow; lastDdFrame = frameTag
             }
             // The box that repeats the e-mail / phone / password right above it is a CONFIRM box ("Confirm Password"), not "password 2".
             // A real second e-mail / password of the page (its own pair) is still "email 2".
@@ -1978,16 +2405,6 @@ object AutomationEngine {
                 val saysConfirm = Regex("(confirm|re-?\\s?enter|re-?\\s?type|repeat|verify|again)", RegexOption.IGNORE_CASE).containsMatchIn(words)
                 if (saysConfirm || prevSame) "confirm$basePlain" else basePlain
             } else basePlain
-            // v39: ONE tap on a country / country-code / currency / state / city picker can reach the recorder twice (the page and its iframe,
-            // Zomato): the same picker type again within 4 s is that same tap, never "Country Code 2".
-            if (stepKind == StepKind.Field && plainType.lowercase() in setOf("country", "countrycode", "currency", "state", "city") &&
-                last != null && last.kind == StepKind.Field && now - prevRecordedAt < 4000 &&
-                VaultRepository.splitOrdinal(last.fieldType).first.lowercase() == plainType.lowercase()
-            ) {
-                Log.d(TAG, "DROPPED tap: the same $plainType picker reported twice")
-                ackRecorder(seq, false, "duplicate picker")
-                return
-            }
             // A second field of the same type on this page becomes "dob2", "email2"...: it has its own data pool.
             val sameBefore = if (plainType.isBlank()) 0 else hudRecordedSteps.count {
                 it.kind == StepKind.Field && VaultRepository.splitOrdinal(it.fieldType).first == VaultRepository.splitOrdinal(plainType).first
@@ -1995,15 +2412,23 @@ object AutomationEngine {
             val ordinal = sameBefore + 1
             val canonicalType = if (ordinal in 2..9 && plainType != "choice" && plainType != "checkbox") plainType + ordinal else plainType
             val chosenNow = sanitizeString(obj.optString("chosen", ""), 90)
+            // A tick box is named by what the recording DID to it: "Tick: Receive product updates" / "Untick: Receive promotional offers"
+            val tickName = if (stepKind == StepKind.Field && obj.has("ticked") &&
+                VaultRepository.splitOrdinal(plainType.lowercase()).first.endsWith("checkbox")
+            ) tickStepName(obj.optBoolean("ticked", true), obj.optString("displayLabel", "")) else ""
+            val pageLabel = obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim()
             var rawLabel = when {
+                tickName.isNotBlank() -> tickName
                 stepKind == StepKind.ClickNext -> obj.optString("buttonLabel", "Next button")
-                plainType == "website" -> "Website Input"
-                plainType == "company" -> "Company Input"
-                plainType == "checkbox" -> FieldTypeMapper.fieldRowLabel("checkbox", obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
-                plainType == "choice" -> if (chosenNow.isBlank()) "Choose " + choiceLabel(obj, chosenNow) else choiceTitle(chosenNow)
-                else -> FieldTypeMapper.fieldRowLabel(plainType, obj.optString("displayLabel", "").replace(Regex("[\\s*:]+$"), "").trim())
+                plainType == "checkbox" -> FieldTypeMapper.fieldRowLabel("checkbox", pageLabel)
+                plainType == "choice" -> "Choose " + choiceLabel(obj, chosenNow)
+                // any other date ("Start date", "Check-in", "Target comparison date") is named by the page's own words, not "Date Of Birth"
+                otherDate && pageLabel.isNotBlank() -> pageLabel.take(40) + " Input"
+                // the step is named by what the box was DETECTED to be; the page's own words only when nothing was detected
+                else -> FieldTypeMapper.stepName(plainType, pageLabel)
             }
-            if (ordinal in 2..9 && stepKind == StepKind.Field && plainType != "choice" && plainType != "checkbox") {
+            if (ordinal in 2..9 && stepKind == StepKind.Field && plainType != "choice" && plainType != "checkbox" && tickName.isBlank() &&
+                !(otherDate && pageLabel.isNotBlank()) && !(plainType == "text" && FieldTypeMapper.pageName(pageLabel) != null)) {
                 rawLabel = if (rawLabel.endsWith(" Input")) rawLabel.removeSuffix(" Input") + " $ordinal Input" else "$rawLabel $ordinal"
             }
             val displayLabel = sanitizeString(rawLabel, 100)
@@ -2024,6 +2449,14 @@ object AutomationEngine {
                 index = obj.optInt("index", -1),
                 buttonLabel = if (canonicalType == "choice") chosenNow else sanitizeString(obj.optString("buttonLabel"), 100),
                 verified = stepKind != StepKind.Field || canonicalType.isNotBlank(),
+                // a verification code only exists after the form was submitted: it is asked for during the run
+                customValue = when {
+                    stepKind == StepKind.Field && canonicalType == "otp" -> ASK_ME
+                    // a tick box the recording LEFT UNTICKED (it was ticked and got unticked): the replay unticks it too
+                    stepKind == StepKind.Field && VaultRepository.splitOrdinal(canonicalType.lowercase()).first.endsWith("checkbox") &&
+                        obj.has("ticked") && !obj.optBoolean("ticked", true) -> "false"
+                    else -> ""
+                },
             )
             // A radio group is ONE decision: tapping Male, then Female, then Other replaces the step instead of adding three.
             if (obj.optString("domType").equals("radio", true) && name.isNotBlank()) {
@@ -2037,6 +2470,8 @@ object AutomationEngine {
                     return
                 }
             }
+            stepOrigin[step.id] = originOf(curUrl)
+            stepPage[step.id] = pageKey(curUrl)
             hudRecordedSteps = hudRecordedSteps + step
             Log.d(TAG, "Recorded step #${step.sequenceIndex} kind=$stepKind label=$displayLabel")
             ackRecorder(seq, true, "#${step.sequenceIndex}" + if (frameHost.isNotBlank()) " (in frame)" else "")
@@ -2046,27 +2481,45 @@ object AutomationEngine {
         }
     }
 
-    /** "Expertise Beginner Intermediate Expert" (a drop-down's whole text) -> "Expertise". */
-    /** "Choose Haryana"; a multi-select keeps its picks as a JSON list ["A","B"] and is shown as "Choose A, B". */
-    private fun choiceTitle(chosen: String): String {
-        val t = chosen.trim()
-        if (t.startsWith("[") && t.endsWith("]")) {
-            try {
-                val a = org.json.JSONArray(t)
-                val names = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
-                if (names.isNotEmpty()) return "Choose " + names.joinToString(", ")
-            } catch (_: Exception) {}
-        }
-        return "Choose $chosen"
+    /** "Tick: Receive product updates" / "Untick: Receive promotional offers": the label is shortened to about 30 characters with "…". */
+    private fun tickStepName(ticked: Boolean, label: String): String {
+        val word = if (ticked) "Tick" else "Untick"
+        val clean = label.replace(Regex("[\\s*:]+$"), "").replace(Regex("\\s+"), " ").trim()
+        if (clean.isBlank() || clean.equals("Element", true) || clean.equals("Checkbox", true)) return "$word checkbox"
+        val short = if (clean.length > 30) clean.take(29).trimEnd() + "…" else clean
+        return "$word: $short"
     }
 
-    private fun choiceLabel(obj: JSONObject, chosen: String): String {
+    /** The NAME of the field a choice belongs to ("Country", "State"), never the value it currently shows ("India", "Select State"). */
+    private fun choiceFieldName(step: RecordedStep, obj: JSONObject, chosen: String): String {
+        val base = VaultRepository.splitOrdinal(step.fieldType.lowercase()).first
+        val byType = mapOf("country" to "Country", "countrycode" to "Country Code", "state" to "State", "city" to "City", "currency" to "Currency",
+            "gender" to "Gender", "dobyear" to "Year", "dobmonth" to "Month", "dobday" to "Day")[base]
+        if (byType != null) return byType
+        val old = step.displayLabel.removePrefix("Choose ").removeSuffix(" Input").trim()
+        fun clean(x: String) = x.replace(Regex("^(select|choose|pick)\\s+", RegexOption.IGNORE_CASE), "").trim()
+        val cand = clean(choiceLabel(obj, chosen, true))
+        if (cand.isNotBlank() && cand != "dropdown" && !cand.equals(chosen, true)) return cand
+        val o = clean(old)
+        return if (o.isNotBlank() && !o.equals(chosen, true) && o != "Element" && o != "Button") o else "dropdown"
+    }
+
+    /** "Expertise Beginner Intermediate Expert" (a drop-down's whole text) -> "Expertise". */
+    private fun choiceLabel(obj: JSONObject, chosen: String, full: Boolean = false): String {
         var l = obj.optString("displayLabel", "").replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_-]+"), " ").trim()
+        l = l.replace(Regex("^(ddl|drp|cmb|sel|lst|txt|chk)\\s+", RegexOption.IGNORE_CASE), "").replaceFirstChar { it.uppercase() }
         if (chosen.isNotBlank()) {
             val idx = l.indexOf(chosen, ignoreCase = true)
             if (idx > 1) l = l.substring(0, idx).trim()
         }
-        if (l.length > 32 || l.isBlank() || l == "Element") {
+        l = l.replace(Regex("[\\s*:?]+$"), "")
+        if (full && l.isNotBlank() && l != "Element") return l.take(60)
+        if (l.length > 32) {
+            // a whole question ("What is your current flying solution?"): shorten it, never swap it for an unrelated attribute ("text")
+            val cut = l.take(30).let { c -> if (c.contains(' ')) c.substringBeforeLast(' ') else c }
+            l = cut.trim() + "…"
+        }
+        if (l.isBlank() || l == "Element") {
             l = listOf(obj.optString("ariaLabel"), obj.optString("placeholder"), obj.optString("name").replace(Regex("[_\\-\\[\\]]+"), " "))
                 .map { it.trim() }.firstOrNull { it.isNotBlank() && it.length <= 32 } ?: "dropdown"
         }
@@ -2075,7 +2528,16 @@ object AutomationEngine {
 
     fun removeRecordedStep(id: String) {
         if (hudMode != HudMode.Recording) return
+        val gone = hudRecordedSteps.firstOrNull { it.id == id }
         hudRecordedSteps = hudRecordedSteps.filterNot { it.id == id }.mapIndexed { i, s -> s.copy(sequenceIndex = i + 1) }
+        // the page remembers which fields already are steps (a second tap on one adds nothing): a deleted step must make its field recordable again
+        val fids = buildSet {
+            gone?.fid?.takeIf { it.isNotBlank() }?.let { add(it) }
+            if (gone != null) fidAlias.forEach { (k, v) -> if (v == gone.fid) add(k) }
+        }
+        fids.forEach { f ->
+            currentWebView?.get()?.evaluateJavascript("try { window.__automationRecorderForget(" + JSONObject.quote(f) + "); } catch(_) {}", null)
+        }
     }
 
     private fun currentHost(): String = try { android.net.Uri.parse(currentWebView?.get()?.url.orEmpty()).host.orEmpty() } catch (_: Exception) { "" }
@@ -2085,8 +2547,68 @@ object AutomationEngine {
         LearnedTypes.learn(VaultRepository.learnedPrefs(), currentHost(), step.name, step.domId, step.placeholder, step.ariaLabel, type)
     }
 
+    /** The answer the replay gives to the next popup: what was answered at this step while recording ("" = OK). */
+    private var dialogAnswer = ""
+    private var replayEndedAt = 0L
+
+    /**
+     * A JavaScript alert / confirm / prompt / leave-page popup. Returns true when the automation deals with it.
+     * Replay: answered at once, as recorded (OK when nothing was recorded), also shortly after the run for popups on a timer.
+     * Recording: our own dialog is shown, and the answer is stored on the step that caused it.
+     */
+    fun onPageDialog(webView: android.webkit.WebView?, kind: String, message: String?, defaultValue: String?, result: android.webkit.JsResult?): Boolean {
+        if (result == null) return false
+        if (ownedSessionWebView != null && webView !== ownedSessionWebView) return false
+        val replaying = hudState !in setOf(AutomationState.IDLE, AutomationState.PAUSED, AutomationState.COMPLETED, AutomationState.ERROR) ||
+            (hudState == AutomationState.COMPLETED && System.currentTimeMillis() - replayEndedAt < 10_000L)
+        if (replaying) {
+            val answer = if (kind == "unload") "" else dialogAnswer
+            Log.d(TAG, "page popup ($kind) answered by the replay: ${answer.ifBlank { "OK" }}")
+            when {
+                answer == "cancel" -> result.cancel()
+                result is android.webkit.JsPromptResult -> result.confirm(if (answer.startsWith("text:")) answer.removePrefix("text:") else defaultValue.orEmpty().ifBlank { "test" })
+                else -> result.confirm()
+            }
+            return true
+        }
+        val context = webView?.context ?: return false
+        if (hudMode != HudMode.Recording || kind == "unload") return false
+        return try {
+            val input = if (kind == "prompt") android.widget.EditText(context).apply { setText(defaultValue.orEmpty()) } else null
+            fun answered(value: String) {
+                hudRecordedSteps.lastOrNull()?.let { last -> hudRecordedSteps = hudRecordedSteps.map { if (it.id == last.id) it.copy(dialogAnswer = value) else it } }
+            }
+            val builder = android.app.AlertDialog.Builder(context)
+                .setMessage(message.orEmpty())
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    if (result is android.webkit.JsPromptResult) {
+                        val typed = input?.text?.toString().orEmpty()
+                        answered("text:$typed"); result.confirm(typed)
+                    } else { answered("ok"); result.confirm() }
+                }
+                .setOnCancelListener { answered("cancel"); result.cancel() }
+            if (input != null) builder.setView(input)
+            if (kind != "alert") builder.setNegativeButton(android.R.string.cancel) { _, _ -> answered("cancel"); result.cancel() }
+            builder.show()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "page popup: could not show our dialog: ${e.message}")
+            false
+        }
+    }
+
     fun assignFieldTypeToStep(id: String, canonicalType: String) {
         if (hudMode != HudMode.Recording) return
+        if (canonicalType == FieldTypeMapper.CLICK_ONLY) {
+            // not a field after all (a button recorded as one): a plain tap on the same control
+            hudRecordedSteps = hudRecordedSteps.map {
+                if (it.id != id) it else {
+                    val caption = it.displayLabel.removeSuffix(" Input").trim().ifBlank { "Button" }
+                    it.copy(kind = StepKind.ClickNext, fieldType = "", customValue = "", buttonLabel = caption, displayLabel = caption, verified = true)
+                }
+            }
+            return
+        }
         learnFrom(hudRecordedSteps.firstOrNull { it.id == id }, canonicalType)
         hudRecordedSteps = hudRecordedSteps.map { if (it.id == id) it.copy(fieldType = canonicalType, displayLabel = FieldTypeMapper.fieldRowLabel(canonicalType, it.displayLabel), verified = true) else it }
     }
@@ -2106,6 +2628,7 @@ object AutomationEngine {
     }
 
     fun stopRecordingAndPromptSave() {
+        clearPendingSession(); fidAlias.clear()
         if (hudRecordedSteps.isEmpty()) { cancelRecording(); return }
         currentWebView?.get()?.evaluateJavascript("try { window.__automationRecorderStop(); } catch(_) {}", null)
         removeRecorderHandler()
@@ -2138,8 +2661,13 @@ object AutomationEngine {
         hudVisible = true
     }
 
+    /** automation_dropdown.js is the ONE model of "dropdown" shared by the recorder and the executor: it is always loaded first. */
+    private fun dropdownModule(): String = try {
+        appContext?.assets?.open("automation/automation_dropdown.js")?.bufferedReader()?.use { it.readText() } ?: ""
+    } catch (e: Exception) { Log.e(TAG, "automation_dropdown.js missing from assets/automation/"); "" }
+
     private fun loadRecorder(): String? = try {
-        appContext?.assets?.open("automation/automation_recorder.js")?.bufferedReader()?.use { it.readText() }
+        appContext?.assets?.open("automation/automation_recorder.js")?.bufferedReader()?.use { it.readText() }?.let { dropdownModule() + "\n;\n" + it }
     } catch (e: Exception) { null }
 
     private fun mountHudOverlayIfNeeded(webView: WebView, retry: Int = 0) {

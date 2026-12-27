@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:8px}.box{display:flex;align-items:center;border:1px solid #999;border-radius:6px;position:relative}.sel{display:flex;align-items:center;gap:6px;padding:10px;cursor:pointer}.sel img{width:22px;height:16px}input{border:0;font-size:16px;padding:10px;flex:1;min-width:0}.pop{position:absolute;top:100%;left:0;width:260px;max-height:130px;overflow:auto;background:#fff;border:1px solid #ccc;z-index:5;display:none}.row{display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer}.row img{width:22px;height:16px}.row .n{flex:1}.row .c{font-weight:bold}</style></head><body>
+<div class="box"><div class="sel" id="sel"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><span id="code">+91</span><span id="chev">v</span></div><input id="ph" type="tel" placeholder="Phone">
+<div class="pop" id="pop"></div></div>
+<script>
+var names=["India","Afghanistan","Albania","Algeria","American Samoa","Andorra","Angola","Anguilla","Antarctica","Argentina","Armenia","Australia","Austria","Bahamas","Bahrain","Bangladesh","Belgium","Brazil","Canada","China","Egypt","France","Germany","Greece","Ireland","Italy","Japan","Kenya","Mexico","Nepal"];
+var codes=[91,93,355,213,1684,376,244,1264,672,54,374,61,43,1242,973,880,32,55,1,86,20,33,49,30,353,39,81,254,52,977];
+var pop=document.getElementById("pop");
+names.forEach(function(n,i){var d=document.createElement("div");d.className="row";d.innerHTML='<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><span class="n">'+n+'</span><span class="c">+'+codes[i]+'</span>';d.addEventListener("click",function(){document.getElementById("code").textContent="+"+codes[i];pop.style.display="none"});pop.appendChild(d)});
+document.getElementById("sel").addEventListener("click",function(){pop.style.display=pop.style.display==="block"?"none":"block"});
+</script></body></html>

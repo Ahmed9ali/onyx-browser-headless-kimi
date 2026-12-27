@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:0}#m{position:fixed;inset:60px 0 0 0;background:#fff;padding:16px;overflow:auto}
+#ctl{display:flex;gap:8px;border:1px solid #888;padding:8px}.cc{padding:8px;cursor:pointer}input{font-size:16px;border:0;padding:8px;width:180px}#list{position:absolute;left:16px;top:120px;width:220px;height:200px;overflow:auto;background:#fff;box-shadow:0 2px 8px #0004;z-index:5}.row{display:flex;justify-content:space-between;padding:10px;cursor:pointer}.b{margin:12px 0;padding:14px;border:1px solid #c33;text-align:center;cursor:pointer}</style>
+<div id="m"><h2>Login</h2><p>Enter mobile number to continue</p><div id="ctl"><div class="cc"><span class="v">+91</span> <span>⌄</span></div><input id="ph" type="number" placeholder="Phone number"></div>
+<button class="b" id="otp" style="display:block;width:100%">Send One Time Password</button><div class="b" id="em">Continue with Email</div><div class="b" id="gg">Sign in with Google</div></div>
+<script>
+var names=["India","Afghanistan","Albania","Algeria","Andorra","Angola","Argentina","Armenia","Australia","Austria","Bahrain","Bangladesh","Belarus","Belgium","Belize","Benin","Bhutan","Bolivia","Botswana","Brazil","Brunei","Bulgaria","Cambodia","Cameroon","Canada","Chad","Chile","China","Colombia","Cuba"];
+var code="+91";
+function ctl(open){var old=document.querySelector(".cc");var n=old.cloneNode(false);n.innerHTML='<span class="v">'+code+'</span> <span>'+(open?"⌃":"⌄")+'</span>';old.replaceWith(n);n.onclick=toggle}
+function toggle(){var l=document.getElementById("list");if(l){l.remove();ctl(false);return}ctl(true);l=document.createElement("div");l.id="list";names.forEach(function(x,i){var d=document.createElement("div");d.className="row";d.innerHTML="<span>"+x+"</span><span>+"+(91+i)+"</span>";d.onclick=function(){code="+"+(91+i);l.remove();ctl(false)};l.appendChild(d)});document.getElementById("m").appendChild(l)}
+document.querySelector(".cc").onclick=toggle;
+</script>

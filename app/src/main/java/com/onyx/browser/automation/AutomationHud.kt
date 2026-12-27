@@ -155,7 +155,7 @@ private fun HudRecordingPanel() {
 }
 
 private val RECORDING_ROW_HEIGHT = 30.dp
-private const val RECORDING_VISIBLE_ROWS = 4
+private const val RECORDING_VISIBLE_ROWS = 3
 
 @Composable
 private fun RecordingCapturePanel(steps: List<RecordedStep>, isPaused: Boolean) {
@@ -358,6 +358,7 @@ private fun HudScriptEditPanel() {
         Spacer(Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RecordingChip("+ Wait") { waitInput = "2"; showWaitDialog = true }
+            RecordingChip("+ Refresh") { AutomationEngine.addStepToEditingScript(RecordedStep(sequenceIndex = 0, kind = StepKind.RefreshPage, displayLabel = "Refresh Page")) }
             RecordingChip("+ Delete") { showDeleteDialog = true }
             RecordingChip("+ CAPTCHA") { AutomationEngine.addStepToEditingScript(RecordedStep(sequenceIndex = 0, kind = StepKind.CaptchaWait, displayLabel = "Wait CAPTCHA")) }
             RecordingChip("+ Custom") { customSelector = ""; customValue = ""; showCustomDialog = true }
@@ -435,17 +436,35 @@ private fun HudRunSetupPanel() {
     val selectedGroups = AutomationEngine.hudSelectedGroups
     val selectedDefaultGroup = AutomationEngine.hudSelectedDefaultGroup
     val repeatCount = AutomationEngine.hudRunRepeatCount
+    val needsData = AutomationEngine.scriptNeedsData(script)
 
     HudContainer(title = "Setup Run", subtitle = script.name, onClose = { AutomationEngine.openScriptList() }) {
         
         Column(modifier = Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false)) {
             Text("Recurring Data", color = AutomationTheme.colors.text.primary, fontFamily = VarelaRound, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            if (selectedGroups.isEmpty()) {
-                Text("Data not selected. Edit script to assign data.", color = Color.Red, fontSize = 13.sp)
+            if (selectedGroups.isEmpty() && !needsData) {
+                Text("This script needs no data: it only repeats the choices it remembers.", color = AutomationTheme.colors.text.secondary, fontSize = 13.sp)
+            } else if (selectedGroups.isEmpty() && AutomationEngine.hudChoosingData) {
+                Text("Picking data…", color = AutomationTheme.colors.text.secondary, fontSize = 13.sp)
+            } else if (selectedGroups.isEmpty()) {
+                Text("Data not selected. Create the missing data below, or edit the script to assign data.", color = Color.Red, fontSize = 13.sp)
             } else {
                 Box(modifier = Modifier.fillMaxWidth().background(AutomationTheme.colors.backgrounds.background, RoundedCornerShape(8.dp)).padding(12.dp)) {
                     Text(selectedGroups.joinToString(", "), fontFamily = VarelaRound, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            // which dataset is missing, and for which steps (groups are read here so a dataset made just now drops off the list)
+            val allGroups = VaultRepository.groups.value
+            val missingData = remember(script, selectedGroups, selectedDefaultGroup, allGroups) {
+                DataGroupSuggester.missing(script.steps, allGroups.filter { it.name in selectedGroups || it.name == selectedDefaultGroup })
+            }
+            if (needsData && !AutomationEngine.hudChoosingData && missingData.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                missingData.forEach { m ->
+                    val where = (if (m.steps.size == 1) "step " else "steps ") + m.steps.joinToString(", ")
+                    val how = if (m.pool == "unknown") "" else " (dataset \"${m.pool}\")"
+                    Text("Missing: ${m.label}$how — $where", color = Color.Red, fontSize = 12.sp)
                 }
             }
             
@@ -479,7 +498,7 @@ private fun HudRunSetupPanel() {
         }
         
         val missingGroups = selectedGroups.filter { VaultRepository.getGroup(it) == null }
-        val hasNoUnusedData = selectedGroups.isNotEmpty() && selectedGroups.none { VaultRepository.hasUnusedData(it) }
+        val hasNoUnusedData = needsData && selectedGroups.isNotEmpty() && selectedGroups.none { VaultRepository.hasUnusedData(it) }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DdgSecondaryButton(text = "Edit Script", onClick = { AutomationEngine.openScriptEditor(script) }, modifier = Modifier.weight(1f))
@@ -487,7 +506,7 @@ private fun HudRunSetupPanel() {
                 text = "Run", 
                 onClick = { AutomationEngine.startSelectedScriptRun() }, 
                 modifier = Modifier.weight(1f), 
-                enabled = selectedGroups.isNotEmpty() && selectedGroups.any { VaultRepository.hasUnusedData(it) }
+                enabled = !needsData || (selectedGroups.isNotEmpty() && selectedGroups.any { VaultRepository.hasUnusedData(it) })
             )
         }
         
@@ -507,7 +526,10 @@ private fun HudRunningPanel() {
     val completed = AutomationEngine.hudCompleted
     val total = AutomationEngine.hudTotal
     val status = AutomationEngine.hudStatus
-    val unusedLeft = AutomationEngine.hudSelectedGroups.sumOf { VaultRepository.unusedProfileCount(it) }
+    val unusedGroups = AutomationEngine.hudSelectedGroups
+    val unusedSnapshot = VaultRepository.groups.value
+    // not on every recomposition (every status line of a run): only when the groups or their entries changed
+    val unusedLeft = androidx.compose.runtime.remember(unusedGroups, unusedSnapshot) { unusedGroups.sumOf { VaultRepository.unusedProfileCount(it) } }
 
     HudContainer(title = "Automation · ${AutomationEngine.hudGroupName}", subtitle = status.ifBlank { "Running..." }, onClose = null) {
         Spacer(Modifier.height(8.dp))
@@ -527,6 +549,20 @@ private fun HudRunningPanel() {
                 DdgPrimaryButton(text = "I Solved the CAPTCHA — Continue", onClick = { AutomationEngine.continueAfterCaptchaResolution() })
                 Spacer(Modifier.height(6.dp))
                 DdgSecondaryButton(text = "Stop Automation", onClick = { AutomationEngine.stopAutomation() })
+            }
+            AutomationState.FILLING -> if (AutomationEngine.hudOtpPrompt != null) {
+                var code by remember { mutableStateOf("") }
+                Text("Enter the verification code you received. The run continues when you tap Continue.", fontFamily = VarelaRound, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(value = code, onValueChange = { code = it.filter { c -> c.isLetterOrDigit() }.take(12) }, singleLine = true,
+                    label = { Text("Verification code") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                DdgPrimaryButton(text = "Continue", onClick = { AutomationEngine.submitOtp(code) })
+                Spacer(Modifier.height(6.dp))
+                DdgSecondaryButton(text = "Stop Automation", onClick = { AutomationEngine.cancelOtp() })
+            } else Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DdgSecondaryButton(text = "Pause", onClick = { AutomationEngine.pauseAutomation() }, modifier = Modifier.weight(1f))
+                DdgSecondaryButton(text = "Stop", onClick = { AutomationEngine.stopAutomation() }, modifier = Modifier.weight(1f))
             }
             AutomationState.WAITING_DATA_EXHAUSTED -> {
                 Text(

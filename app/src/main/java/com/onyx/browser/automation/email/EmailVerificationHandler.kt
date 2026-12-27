@@ -51,9 +51,13 @@ class EmailVerificationHandler(
                 m.id !in consumed && (filter.isNullOrBlank() || m.subject.contains(filter, true) || m.fromAddress.contains(filter, true))
             }
             if (hit != null) {
-                consumed.add(hit.id)
                 log("Message \"${hit.subject.take(60)}\" arrived after ${(System.currentTimeMillis() - started) / 1000}s ($polls checks)")
-                return provider.readMessage(box, hit.id)
+                return try {
+                    provider.readMessage(box, hit.id).also { consumed.add(hit.id) }
+                } catch (e: EmailProviderException) {
+                    if (e.kind == EmailErrorKind.MESSAGE_GONE) consumed.add(hit.id)
+                    throw e
+                }
             }
             delay(pause)
             pause = (pause + 1_000L).coerceAtMost(5_000L)

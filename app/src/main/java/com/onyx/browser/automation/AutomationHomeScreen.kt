@@ -117,6 +117,7 @@ fun AutomationHomeScreen(
                     onClick = onMyScriptsClick
                 )
             }
+
             Spacer(Modifier.height(12.dp))
             val sessionList by com.onyx.browser.automation.session.AutomationSessionManager.registry.sessions.collectAsState()
             val running = sessionList.count { !it.isFinished }

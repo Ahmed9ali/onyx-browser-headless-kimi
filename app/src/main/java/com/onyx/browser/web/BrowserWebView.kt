@@ -23,9 +23,11 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.onyx.browser.web.adblock.AdBlockDocumentStart
 import com.onyx.browser.web.bridge.BlobBridge
+import com.onyx.browser.web.bridge.ChallengeFrameGuard
 import com.onyx.browser.web.bridge.ChromeEnvironmentBridge
 import com.onyx.browser.web.bridge.FormBridge
 import com.onyx.browser.web.bridge.NotificationBridge
+import com.onyx.browser.web.bridge.ShadowRootTracker
 import com.onyx.browser.web.bridge.PasskeyWebAuthnBridge
 import com.onyx.browser.web.bridge.RegexFindBridge
 import com.onyx.browser.web.bridge.ShieldBridge
@@ -92,7 +94,8 @@ class BrowserWebView @JvmOverloads constructor(
     }
 
     private fun loadAutomationRecorderAsset(): String? = try {
-        context.assets.open("automation/automation_recorder.js").bufferedReader().use { it.readText() }
+        context.assets.open("automation/automation_dropdown.js").bufferedReader().use { it.readText() } + "\n;\n" +
+            context.assets.open("automation/automation_recorder.js").bufferedReader().use { it.readText() }
     } catch (_: Exception) {
         null
     }
@@ -229,7 +232,7 @@ class BrowserWebView @JvmOverloads constructor(
             val script = userScriptManager.buildCombinedScript(isIncognito = isIncognito) ?: return
             userScriptHandler = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                 this,
-                script,
+                ChallengeFrameGuard.wrap(script),
                 setOf("*")
             )
         } catch (e: Throwable) {
@@ -560,7 +563,12 @@ class BrowserWebView @JvmOverloads constructor(
                 )
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                     this,
-                    NotificationBridge.POLYFILL_SCRIPT,
+                    ChallengeFrameGuard.wrap(ShadowRootTracker.SCRIPT),
+                    setOf("*")
+                )
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                    this,
+                    ChallengeFrameGuard.wrap(NotificationBridge.POLYFILL_SCRIPT),
                     setOf("*")
                 )
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -575,7 +583,7 @@ class BrowserWebView @JvmOverloads constructor(
                 )
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                     this,
-                    FormBridge.SUBMIT_HOOK_SCRIPT,
+                    ChallengeFrameGuard.wrap(FormBridge.SUBMIT_HOOK_SCRIPT),
                     setOf("*")
                 )
                 // Always inject the media monitor: powers floating video menu pill, media session,

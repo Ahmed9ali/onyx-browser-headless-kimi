@@ -16,13 +16,15 @@ data class AutomationScript(
     val groupNames: List<String> = emptyList(), // Supports multiple recurring groups
     val defaultGroupName: String = "",
     val humanize: Boolean = false,
-    /** Per-script execution setting. Recording is always visible; scripts saved before this field existed load as false (visible). */
+    /** Run in the background with no visible tab. Scripts saved before this field existed load as false. */
     val headless: Boolean = false,
-    /** Optional: e-mail boxes get a disposable Mail.tm test inbox and "otp" boxes get the code from its message. */
+    /** E-mail boxes get a disposable Mail.tm inbox and "otp" boxes get the code from its message. */
     val tempEmail: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val steps: List<RecordedStep>,
+    /** The recurring groups that existed when [groupNames] was last chosen: a group made later can still be ticked for the script. */
+    val knownGroups: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -30,6 +32,7 @@ data class AutomationScript(
         put("host", host)
         put("name", name)
         put("groupNames", JSONArray(groupNames))
+        put("knownGroups", JSONArray(knownGroups))
         put("defaultGroupName", defaultGroupName)
         put("humanize", humanize)
         put("headless", headless)
@@ -40,11 +43,22 @@ data class AutomationScript(
     }
 
     companion object {
+        /** Scripts saved with the old "anydate" type: those boxes are the page's 1st / 2nd / 3rd date field ("dob", "dob2"...). */
+        private fun datesAsDob(steps: List<RecordedStep>): List<RecordedStep> {
+            var dates = 0
+            return steps.map { st ->
+                val base = VaultRepository.splitOrdinal(st.fieldType).first
+                if (st.kind != StepKind.Field || (base != "dob" && base != "anydate")) return@map st
+                dates++
+                if (base != "anydate") st else st.copy(fieldType = if (dates in 2..9) "dob$dates" else "dob")
+            }
+        }
+
         fun fromJson(json: JSONObject): AutomationScript {
             val stepsJson = json.optJSONArray("steps") ?: JSONArray()
-            val steps = (0 until stepsJson.length()).map {
+            val steps = datesAsDob((0 until stepsJson.length()).map {
                 RecordedStep.fromJson(stepsJson.getJSONObject(it))
-            }
+            })
             
             val groupsJson = json.optJSONArray("groupNames")
             val groupNames = if (groupsJson != null) {
@@ -67,6 +81,7 @@ data class AutomationScript(
                 createdAt = json.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
                 steps = steps,
+                knownGroups = json.optJSONArray("knownGroups")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             )
         }
     }

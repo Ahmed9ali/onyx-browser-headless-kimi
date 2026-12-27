@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}label{display:block;margin-top:10px}input,select,textarea,button{font-size:16px;padding:8px;margin:4px 0;box-sizing:border-box}.dd{border:1px solid #888;padding:10px;min-width:200px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:260px}.list div{padding:10px}</style></head><body><label>City</label><div class=dd id=c role=button>Select City</div>
+<div class=list id=l style="display:none"><div class=o>Karnal</div><div class=o>Panipat</div></div><button id=next type=button>Submit</button>
+<script>var c=document.getElementById("c"),l=document.getElementById("l");
+c.addEventListener("click",function(){setTimeout(function(){l.style.display="block"},2000)});
+l.addEventListener("click",function(e){if(e.target.className==="o"){c.textContent=e.target.textContent;l.style.display="none"}});</script></body></html>

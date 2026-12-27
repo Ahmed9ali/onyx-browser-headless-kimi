@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}label{display:block;margin-top:10px}input,select,textarea,button{font-size:16px;padding:8px;margin:4px 0;box-sizing:border-box}.dd{border:1px solid #888;padding:10px;min-width:200px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:260px}.list div{padding:10px}</style></head><body><label>Skills</label><div class=dd id=mc role=combobox aria-haspopup=listbox>Select skills</div>
+<div class=list id=ml style="display:none"><div class=o>Python</div><div class=o>Java</div><div class=o>Go</div><div class=o>Rust</div></div>
+<label>Plan</label><div class=dd id=sc role=combobox aria-haspopup=listbox style="margin-top:160px">Select plan</div>
+<div class=list id=sl style="display:none;top:330px"><div class=o>Basic</div><div class=o>Pro</div><div class=o>Team</div><div class=o>Enterprise</div></div>
+<script>var mc=document.getElementById("mc"),ml=document.getElementById("ml"),got=[];
+mc.addEventListener("click",function(){ml.style.display="block"});
+ml.addEventListener("click",function(e){if(e.target.className!=="o")return;var v=e.target.textContent,i=got.indexOf(v);if(i<0)got.push(v);else got.splice(i,1);mc.textContent=got.length?got.join(", "):"Select skills"});
+var sc=document.getElementById("sc"),sl=document.getElementById("sl");
+sc.addEventListener("click",function(){sl.style.display="block"});
+sl.addEventListener("click",function(e){if(e.target.className==="o"){sc.textContent=e.target.textContent;sl.style.display="none"}});</script></body></html>

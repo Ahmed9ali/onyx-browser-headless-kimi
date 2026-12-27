@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}input,button{font-size:16px;padding:8px;box-sizing:border-box}.dd{border:1px solid #888;padding:10px;display:inline-block;min-width:200px}.sheet{position:fixed;left:0;right:0;bottom:0;top:30%;background:#fff;border-top:2px solid #444;z-index:50;overflow:auto}.sheet div.row{padding:12px}</style></head><body>
+<h3>寄件人信息</h3><label>国家/地区</label><div class="dd" id="t" role="button">请选择国家/地区</div>
+<div class="sheet" id="s" style="display:none"><input id="q" placeholder="搜索" style="width:90%"><div id="rows"></div><div id="none" style="display:none;padding:12px">该国家/地区暂无开通业务</div></div>
+<script>
+var codes=["CN","AU","US","JP","KR","FR","DE","GB","CA","SG","MY","TH"];
+var dn=new Intl.DisplayNames(["zh-CN"],{type:"region"});
+var t=document.getElementById("t"),s=document.getElementById("s"),q=document.getElementById("q"),rows=document.getElementById("rows"),none=document.getElementById("none");
+function render(){var v=q.value.trim(),n=0;rows.innerHTML="";codes.forEach(function(c){var nm=dn.of(c);if(!v||nm.indexOf(v)>=0){var d=document.createElement("div");d.className="row";d.textContent=nm;rows.appendChild(d);n++}});none.style.display=n?"none":"block"}
+t.addEventListener("click",function(){s.style.display="block";render()});
+q.addEventListener("input",render);
+rows.addEventListener("click",function(e){if(e.target.className==="row"){t.textContent=e.target.textContent;s.style.display="none"}});
+</script></body></html>

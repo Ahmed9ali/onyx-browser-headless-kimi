@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:16px sans-serif;margin:0;background:#000;color:#fff}.hdr{padding:12px;display:flex;justify-content:space-between}
+.wheels{display:flex;position:relative;height:200px}.col{flex:1;height:200px;overflow:hidden;position:relative;touch-action:none}
+.inner{position:absolute;left:0;right:0}.it{height:40px;line-height:40px;text-align:center}.it.sel{color:#4af}
+.band{position:absolute;left:0;right:0;top:80px;height:40px;border-top:1px solid #888;border-bottom:1px solid #888;pointer-events:none}
+</style></head><body>
+<div class=hdr><span>Date of birth</span><span id=hd></span></div>
+<input id=hid type=text value="05/03/1999" style="position:absolute;opacity:0;width:1px;height:1px">
+<div class=wheels><div class=col id=cd></div><div class=col id=cm></div><div class=col id=cy></div><div class=band></div></div>
+<script>
+var model={d:5,m:3,y:1999},H=40;
+function pad(n){return (n<10?"0":"")+n}
+function hdr(){hd.textContent=pad(model.d)+"/"+pad(model.m)+"/"+model.y;hid.value=hd.textContent}
+function col(el,key,lo,hi){var inner=document.createElement("div");inner.className="inner";el.appendChild(inner);
+ for(var v=lo;v<=hi;v++){var d=document.createElement("div");d.className="it";d.textContent=String(v);d.dataset.v=v;inner.appendChild(d)}
+ var off=0;function draw(){inner.style.transform="translateY("+off+"px)";[].forEach.call(inner.children,function(c){c.className="it"+(+c.dataset.v===model[key]?" sel":"")})}
+ function setFromModel(){off=80-(model[key]-lo)*H;draw()}
+ el._set=setFromModel;setFromModel();
+ var y0=null,o0=0;
+ function start(y){y0=y;o0=off}
+ function move(y){if(y0===null)return;off=o0+(y-y0);inner.style.transform="translateY("+off+"px)"}
+ function end(){if(y0===null)return;y0=null;var v=Math.round((80-off)/H)+lo;v=Math.max(lo,Math.min(hi,v));model[key]=v;setFromModel();hdr()}
+ el.addEventListener("touchstart",function(e){start(e.touches[0].clientY)},{passive:true});
+ el.addEventListener("touchmove",function(e){move(e.touches[0].clientY)},{passive:true});
+ el.addEventListener("touchend",end);
+ el.addEventListener("pointerdown",function(e){if(e.pointerType==="mouse")start(e.clientY)});
+}
+col(cd,"d",1,31);col(cm,"m",1,12);col(cy,"y",1950,2010);hdr();
+// the stale-view bug: writing the text moves the model and the header, but the wheels keep showing the old position
+hid.addEventListener("change",function(){var t=hid.value.split("/");model.d=+t[0];model.m=+t[1];model.y=+t[2];hd.textContent=hid.value});
+</script></body></html>

@@ -20,6 +20,7 @@ class AutomationEngineCore {
     private var webView: WebView? = null
     private var listener: SessionListener? = null
     private var finished = false
+    private var lastStatus = ""
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun runOwnedSession(
@@ -31,9 +32,10 @@ class AutomationEngineCore {
         this.webView = webView
         this.listener = listener
         finished = false
+        lastStatus = ""
         AutomationEngine.init(context)
         AutomationEngine.onOwnedSessionStatusChanged = { text ->
-            if (text.isNotBlank()) this.listener?.onStatus(text)
+            if (text.isNotBlank()) { lastStatus = text; this.listener?.onStatus(text) }
         }
         AutomationEngine.onOwnedSessionProgressChanged = { done, total ->
             this.listener?.onProgress(done, total)
@@ -57,7 +59,7 @@ class AutomationEngineCore {
             if (finished) return@post
             finished = true
             val message = when (state) {
-                AutomationState.ERROR -> "Automation stopped because a step failed."
+                AutomationState.ERROR -> lastStatus.ifBlank { "The run ended with an error." }
                 AutomationState.WAITING_CAPTCHA_HUMAN -> "The site requires a human verification."
                 AutomationState.WAITING_DATA_EXHAUSTED -> "No unused data is left in the selected groups."
                 else -> ""

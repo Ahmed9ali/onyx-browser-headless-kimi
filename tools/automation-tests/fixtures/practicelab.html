@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automation Practice Lab</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f3;--card:#fff;--ink:#14252b;--line:#a9bcc2;--acc:#0b6e75}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a1e;--card:#18272d;--ink:#e6f0f2;--line:#3d565e;--acc:#4cc3c9}}
+body{margin:0;font:15px/1.5 Verdana,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:16px}nav{position:sticky;top:0;background:var(--card);padding:8px;display:flex;gap:12px;overflow-x:auto;white-space:nowrap;z-index:5;border-bottom:2px solid var(--acc)}
+a{color:var(--acc)}section{background:var(--card);margin:16px auto;max-width:800px;padding:16px;border:1px solid var(--line);scroll-margin-top:50px;overflow-x:auto}
+input,select,textarea,button{font:inherit;padding:7px;margin:4px 0;max-width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button{cursor:pointer;border-color:var(--acc)}label{display:inline-block;margin-right:10px}
+.dd{position:relative;display:inline-block}.dd-list{position:absolute;left:0;top:100%;z-index:20;margin:0;padding:4px;min-width:200px;max-height:220px;overflow:auto;background:var(--card);border:1px solid var(--line);list-style:none}.dd-list ul{list-style:none;margin:0;padding:0}.dd-list li{padding:10px;cursor:pointer}[role=radio][aria-checked=true],[aria-pressed=true]{background:var(--acc);color:#fff}[role=checkbox]::before{content:"\2610 "}[role=checkbox][aria-checked=true]::before{content:"\2611 "}
+.box{border:2px dashed var(--line);padding:16px;margin:8px 0;min-height:30px}
+#menu ul{display:none}#menu:hover ul{display:block}.tip span{display:none}.tip:hover span{display:inline}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:5px;cursor:pointer}
+.scroll{height:120px;overflow:auto;border:1px solid var(--line)}iframe{width:100%;height:150px;border:1px solid var(--line)}
+
+body{font-family:system-ui,sans-serif;line-height:1.6}
+nav a{text-decoration:none;text-transform:capitalize;padding:4px 12px;border:1px solid var(--line);border-radius:20px}
+section{border-radius:12px;margin:20px 10px;padding:20px}
+@media(min-width:840px){section{margin:20px auto}}
+h2{margin-top:0;border-bottom:2px solid var(--acc);padding-bottom:6px}
+input,select,textarea,button{border-radius:6px;margin:4px 2px;min-height:40px;box-sizing:border-box}
+input[type=radio],input[type=checkbox]{min-height:0;margin-right:5px}
+:focus-visible{outline:3px solid var(--acc)}
+#regForm,form[data-form]{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end}
+#regForm br{display:none}
+#regForm p,fieldset,form .wide,form[data-form] output{grid-column:1/-1;overflow-wrap:anywhere}
+label input:not([type=radio]):not([type=checkbox]),label select,label textarea{display:block;width:100%}
+fieldset{border:1px solid var(--line);border-radius:8px}
+#types{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+
+#sheet,#sheetMulti{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:600px;max-height:70vh;box-sizing:border-box;border:2px solid var(--acc);border-radius:16px 16px 0 0;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+#sheet ul{list-style:none;padding:0}#sheet li button,#sheetList label{display:block;width:100%;text-align:left;padding:10px 0}
+#sheetList label[hidden]{display:none}
+
+*{box-sizing:border-box}
+body{padding:0 0 24px}
+main{padding:0 10px}
+section{margin:16px auto!important;max-width:800px}
+h1,h3{line-height:1.3}
+p{margin:12px 0}
+button,input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=color]):not([type=image]),select{height:42px;padding:6px 12px;vertical-align:middle;margin:4px}
+select[multiple],select[size]{height:auto;min-width:200px}
+textarea{width:100%;margin:4px 0}
+input[type=radio],input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin:0 6px 0 0}
+label{margin:4px 14px 4px 0;vertical-align:middle}
+label input:not([type=radio]):not([type=checkbox]),label select,label textarea{margin:4px 0!important}
+#loginForm,[data-form=wizard] .step:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#loginForm>*,.step>input{margin:0;flex:1 1 200px}
+#regForm>*,form[data-form]>*{margin:0;min-width:0;max-width:100%}
+#regForm input:not([type=radio]):not([type=checkbox]),#regForm>select,form[data-form]>label input,form[data-form]>label select{width:100%}
+form[data-form]>button,#regForm>button{width:100%;align-self:end}
+form[data-form=wizard]>button{width:auto;justify-self:start}
+form[data-form]>output:empty{display:none}
+#types>label{display:flex;flex-direction:column;justify-content:flex-end;margin:0;min-width:0}
+#types input{margin:4px 0;width:100%}
+#types input[type=radio],#types input[type=checkbox]{width:18px}
+#products,[role=tablist]{display:flex;flex-wrap:wrap;gap:8px}
+#products button,[role=tablist] button{margin:0}
+#many{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:4px;height:220px}
+#many button{margin:0;padding:0}
+[hidden]{display:none!important}
+
+#inputs>input:not([type=range]){width:100%;margin:4px 0}
+#enableBtn{width:100%;margin:4px 0}
+#otp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#otp input{width:44px;margin:0;padding:0;text-align:center}
+#regForm>#day,#regForm>#month,#regForm>#year{width:100%}
+</style></head><body>
+<header><h1>Automation Practice Lab</h1><p>Practice targets for Selenium and Puppeteer. The <b>Result log</b> at the bottom records your actions.</p></header>
+<main>
+
+<section id="login"><h2>Login</h2><p>Use <code>student</code> / <code>Password123</code></p>
+<form id="loginForm"><input id="username" name="username" placeholder="Username" required> <input id="password" name="password" type="password" placeholder="Password" required> <button type="submit">Sign in</button></form><p id="loginMsg" role="status"></p></section>
+
+<section id="register"><h2>Registration form</h2><form id="regForm">
+<input name="first" placeholder="First name" required> <input name="last" placeholder="Last name" required><br>
+<input name="email" type="email" placeholder="Email address" required><br>
+<select name="code" aria-label="Country code"><option>+91</option><option>+1</option><option>+44</option><option>+61</option><option>+971</option></select>
+<input name="phone" type="tel" placeholder="10-digit phone number" pattern="[0-9]{10}" maxlength="10" required><br>
+<label>Date of birth <input name="dob" type="date"></label><br>
+DOB dropdowns: <select id="day" name="day"></select> <select id="month" name="month"></select> <select id="year" name="year"></select>
+<p>Gender: <label><input type="radio" name="gender" value="male">Male</label><label><input type="radio" name="gender" value="female">Female</label><label><input type="radio" name="gender" value="other">Other</label><label><input type="radio" disabled>Disabled</label></p>
+<p>Hobbies: <label><input type="checkbox" id="all">Select all</label><span id="hobbies"></span></p>
+<select id="country" name="country" required><option value="">Select country</option></select> <select id="state" name="state" disabled><option value="">Select state</option></select><br>
+<label>Skills (multi-select)<br><select name="skills" multiple size="4"><option>Java</option><option>Python</option><option>JavaScript</option><option>C#</option></select></label><br>
+<textarea name="address" placeholder="Address" rows="3"></textarea><br>
+<label>Photo <input type="file" name="photo" accept="image/*"></label><br>
+<label><input type="checkbox" name="terms" required>I accept the terms</label><br>
+<button type="submit">Register</button> <button type="reset">Reset</button></form></section>
+
+<section id="inputs"><h2>Every input type</h2><div id="types"></div>
+<input readonly value="Read only"> <input disabled placeholder="Disabled"> <button id="enableBtn">Enable after 3s</button> <input id="late" disabled placeholder="Waiting"><br>
+<input list="browsers" placeholder="Datalist: pick a browser"><datalist id="browsers"><option>Chrome</option><option>Firefox</option><option>Edge</option><option>Safari</option></datalist><br>
+<input id="auto" placeholder="Autocomplete: type a fruit" autocomplete="off"><ul id="sugg"></ul>
+<div contenteditable="true" class="box" id="editor">Editable rich text</div>
+<div id="otp">OTP (1234): </div>
+<input id="keys" placeholder="Press any key"> <output id="keyOut"></output></section>
+
+<section id="buttons"><h2>Clicks and mouse</h2>
+<button id="single">Click me</button> <button id="double">Double click</button> <button id="context">Right click</button> <button id="hold">Click and hold</button>
+<p><button id="dyn">Dynamic ID button</button> <button disabled>Disabled</button> <button style="display:none" id="hidden">Hidden</button></p>
+<div id="menu"><button>Hover menu</button><ul><li><a href="#buttons">Profile</a></li><li><a href="#buttons">Settings</a></li></ul></div>
+<p class="tip">Hover for tooltip <span role="tooltip">You found it</span></p>
+<details><summary>Custom dropdown</summary><ul id="custom"><li><button>Red</button></li><li><button>Green</button></li><li><button>Blue</button></li></ul></details></section>
+
+<section id="popups"><h2>Alerts, modals, windows</h2>
+<button id="al">Alert</button> <button id="co">Confirm</button> <button id="pr">Prompt</button> <button id="openModal">Modal</button> <button id="toastBtn">Toast</button>
+<p><a href="#popups" id="newTab">Open new tab</a> <button id="newWin">Open new window</button></p>
+<dialog id="modal"><p>This is a modal.</p><form method="dialog"><button>Close</button></form></dialog><p id="toast" role="alert"></p></section>
+
+<section id="widgets"><h2>Widgets</h2>
+<div role="tablist"><button role="tab" data-t="One">Tab 1</button><button role="tab" data-t="Two">Tab 2</button><button role="tab" data-t="Three">Tab 3</button></div><div class="box" id="panel">Content One</div>
+<details><summary>Accordion A</summary>Answer A</details><details><summary>Accordion B</summary>Answer B</details>
+<p>Slider <input type="range" id="slider" min="0" max="100" value="20"> <output id="sv">20</output></p>
+<p>Progress <progress id="prog" max="100" value="0"></progress> <button id="start">Start</button></p>
+<p>Rating <span id="stars"></span></p>
+<p><button role="switch" aria-checked="false" id="toggle">Notifications: off</button></p></section>
+
+<section id="drag"><h2>Drag and drop</h2><div draggable="true" id="drag-item" class="box">Drag me</div><div id="drop-zone" class="box">Drop here</div></section>
+
+<section id="waits"><h2>Waits and dynamic content</h2>
+<button id="load">Load data</button><div id="loaded"></div>
+<button id="vanish">Remove me after 2s</button> <button id="stale">Re-render element (stale test)</button><div id="staleBox"><span class="stale">Version 0</span></div>
+<p>Infinite scroll</p><div class="scroll" id="inf"></div></section>
+
+<section id="table"><h2>Web table</h2><input id="search" placeholder="Search table"><table><thead><tr><th>ID</th><th>Name</th><th>City</th><th>Salary</th><th>Action</th></tr></thead><tbody></tbody></table><button id="prev">Previous</button> <span id="page"></span> <button id="next">Next</button></section>
+
+<section id="frames"><h2>Frames and Shadow DOM</h2>
+<iframe id="frame1" title="Simple frame" srcdoc="<input placeholder='Inside frame'><button onclick=&quot;this.textContent='Clicked'&quot;>Frame button</button>"></iframe>
+<iframe id="outer" title="Nested frame" srcdoc="<p>Outer</p><iframe id='inner' srcdoc='<input placeholder=Inner>'></iframe>"></iframe>
+<div id="shadow"></div></section>
+
+<section id="media"><h2>Links, images, graphics</h2>
+<a href="#login">Internal link</a> | <a href="https://example.com">External link</a> | <a href="#nowhere">Broken anchor</a> | <a id="dl">Download file</a><br>
+<img src="missing.png" alt="Broken image">
+<svg width="80" height="80" role="img" aria-label="Circle"><circle cx="40" cy="40" r="35" fill="#0b6e75"/></svg><br>
+<canvas id="cv" width="280" height="100" style="border:1px solid var(--line);touch-action:none"></canvas><br>
+<button id="geo">Get location</button> <button id="copy">Copy text</button> <output id="geoOut"></output></section>
+
+<section id="multi"><h2>Multi-select</h2>
+<p><select id="ms" multiple size="6" aria-label="Cities"><option>Chennai</option><option>Delhi</option><option>Mumbai</option><option>Pune</option><option>London</option><option>Sydney</option></select></p>
+<button id="msAll">Select all</button> <button id="msNone">Deselect all</button> <p id="msOut">Selected: none</p>
+<details><summary>Checkbox multi-select dropdown</summary><div id="chk"><label><input type="checkbox" value="Manual">Manual</label><label><input type="checkbox" value="Automation">Automation</label><label><input type="checkbox" value="API">API</label><label><input type="checkbox" value="Performance">Performance</label></div></details><p id="chkOut"></p></section>
+<section id="textsel"><h2>Text selection</h2><p id="para">Highlight any part of this sentence to practise selecting a substring with mouse and keyboard actions.</p><input id="selInput" value="Select part of this text"><p id="selOut">Selected text: none</p></section>
+<section id="submenu"><h2>Sub-dropdowns</h2>
+<p><select id="cat" aria-label="Category"><option value="">Category</option></select> <select id="sub" aria-label="Subcategory" disabled><option value="">Subcategory</option></select> <select id="item" aria-label="Item" disabled><option value="">Item</option></select></p>
+<details class="nest"><summary>Nested menu</summary><details><summary>Courses</summary><details><summary>Selenium</summary><button>Java</button><button>Python</button></details><details><summary>Puppeteer</summary><button>JavaScript</button><button>TypeScript</button></details></details></details></section>
+<section id="opensel"><h2>Open selection form</h2><button id="openForm">Open selection form</button><p id="formOut"></p>
+<dialog id="selForm"><form method="dialog"><p><select name="course" required aria-label="Course"><option value="">Choose course</option><option>Selenium</option><option>Puppeteer</option></select></p><p><label><input type="radio" name="batch" value="Weekday" required>Weekday</label><label><input type="radio" name="batch" value="Weekend">Weekend</label></p><p><input name="other" placeholder="Other preference (type your own)"></p><button>Save</button> <button value="cancel" formnovalidate>Cancel</button></form></dialog></section>
+<section id="bottomsheet"><h2>Bottom sheet menu</h2><button id="openSheet" aria-haspopup="dialog">Open menu</button> <button id="openSheetMulti" aria-haspopup="dialog">Open multi-select list</button><p id="sheetOut">Selected: none</p>
+<dialog id="sheet" aria-label="Single choice"><h3>Choose an action</h3><ul><li><button data-v="Share">Share</button></li><li><button data-v="Edit">Edit</button></li><li><button data-v="Copy link">Copy link</button></li><li><button data-v="Download">Download</button></li><li><button data-v="Delete">Delete</button></li></ul><button class="close">Cancel</button></dialog>
+<dialog id="sheetMulti" aria-label="Multiple choice"><h3>Choose topics</h3><input id="sheetSearch" placeholder="Search list"><div id="sheetList"></div><button id="sheetDone">Done</button> <button class="close">Cancel</button></dialog></section>
+<section id="admission"><h2>Student admission</h2><form data-form="admission"><label>Student name<input type="text" name="student" placeholder="Student name" required></label><label>Parent name<input type="text" name="parent" placeholder="Parent name" required></label><label>Date of birth<input type="date" name="dob" placeholder="Date of birth" required></label><label>Grade<select name="grade" required><option value="">Select</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label><label>Marks percentage<input type="number" name="marks" placeholder="Marks percentage" required></label><label>Certificate<input type="file" name="cert" placeholder="Certificate" ></label><label class="wide"><input type="checkbox" name="bus"> Needs transport</label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="appointment"><h2>Doctor appointment</h2><form data-form="appointment"><label>Patient name<input type="text" name="patient" placeholder="Patient name" required></label><label>Mobile number<input type="tel" name="mobile" placeholder="Mobile number" required></label><label>Department<select name="dept" required><option value="">Select</option><option>General</option><option>Dental</option><option>Eye</option></select></label><label>Date and time<input type="datetime-local" name="when" placeholder="Date and time" required></label><label class="wide">Reason<textarea name="reason" rows="3" placeholder="Reason"></textarea></label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="hotel"><h2>Hotel booking</h2><form data-form="hotel"><label>Guest name<input type="text" name="guest" placeholder="Guest name" required></label><label>Check-in<input type="date" name="in" placeholder="Check-in" required></label><label>Check-out<input type="date" name="out" placeholder="Check-out" required></label><label>Room type<select name="room" required><option value="">Select</option><option>Single</option><option>Double</option><option>Suite</option></select></label><label>Rooms<input type="number" name="rooms" placeholder="Rooms" required></label><label class="wide"><input type="checkbox" name="food"> Breakfast included</label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="bank"><h2>Loan enquiry (dummy data only)</h2><form data-form="bank"><label>Applicant name<input type="text" name="name" placeholder="Applicant name" required></label><label>Loan type<select name="loan" required><option value="">Select</option><option>Home</option><option>Car</option><option>Education</option></select></label><label>Amount<input type="number" name="amount" placeholder="Amount" required></label><label>Tenure in months<input type="number" name="tenure" placeholder="Tenure in months" required></label><label class="wide"><input type="checkbox" name="agree"> I agree to be contacted</label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="leave"><h2>Leave request</h2><form data-form="leave"><label>Employee ID<input type="text" name="emp" placeholder="Employee ID" required></label><label>Leave type<select name="type" required><option value="">Select</option><option>Casual</option><option>Sick</option><option>Earned</option></select></label><label>From date<input type="date" name="from" placeholder="From date" required></label><label>To date<input type="date" name="to" placeholder="To date" required></label><label class="wide">Notes<textarea name="notes" rows="3" placeholder="Notes"></textarea></label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="order"><h2>Food order</h2><form data-form="order"><label>Customer name<input type="text" name="name" placeholder="Customer name" required></label><label>Dish<select name="dish" required><option value="">Select</option><option>Dosa</option><option>Biryani</option><option>Pizza</option><option>Noodles</option></select></label><label>Quantity<input type="number" name="qty" placeholder="Quantity" required></label><label>Delivery time<input type="time" name="time" placeholder="Delivery time" required></label><label class="wide">Delivery address<textarea name="address" rows="3" placeholder="Delivery address"></textarea></label><label class="wide"><input type="checkbox" name="spicy"> Extra spicy</label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="ticket"><h2>Support ticket</h2><form data-form="ticket"><label>Title<input type="text" name="title" placeholder="Title" required></label><label>Priority<select name="priority" required><option value="">Select</option><option>Low</option><option>Medium</option><option>High</option></select></label><label>Environment<select name="env" required><option value="">Select</option><option>Dev</option><option>QA</option><option>Production</option></select></label><label>Screenshot<input type="file" name="shot" placeholder="Screenshot" ></label><label class="wide">Steps to reproduce<textarea name="steps" rows="3" placeholder="Steps to reproduce"></textarea></label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="more2"><h2>Extra widgets</h2>
+<p>Quantity <button id="dec">−</button> <b id="qty">1</b> <button id="inc">+</button></p>
+<p><button id="like" aria-pressed="false">Like</button> <button id="spin">Show spinner</button> <span id="spinner" hidden>Loading…</span></p>
+<div id="chips"><input id="chipIn" placeholder="Type a tag and press Enter"><p id="chipList"></p></div>
+<p><button id="confirmDel">Delete account</button></p><dialog id="sure"><p>Are you sure?</p><form method="dialog"><button value="yes">Yes</button> <button value="no">No</button></form></dialog>
+<nav aria-label="Breadcrumb"><a href="#more2">Home</a> / <a href="#more2">Courses</a> / <span aria-current="page">Selenium</span></nav>
+<ul id="treeList" role="tree"><li><details><summary>Folder</summary><ul><li>report.pdf</li><li><details><summary>Images</summary><ul><li>logo.png</li></ul></details></li></ul></details></li></ul>
+<p>Character counter <span id="count">0</span>/100</p><textarea id="counted" maxlength="100" aria-label="Counted text"></textarea>
+<p><button id="timer">Start 5s countdown</button> <b id="secs">5</b></p>
+<p><button popovertarget="pop">Open popover</button></p><div id="pop" popover>Popover content</div>
+<p><button id="shuffle">Shuffle list</button></p><ol id="shuf"><li>Alpha</li><li>Beta</li><li>Gamma</li><li>Delta</li></ol></section>
+<section id="stress"><h2>1,000 elements for locator practice</h2><div class="scroll" id="many"></div></section>
+<section id="contact"><h2>Contact us</h2><form data-form="contact"><label>Name<input type="text" name="name" id="contact-name" placeholder="Full name" required></label><label>Email<input type="email" name="email" id="contact-email" placeholder="you@example.com" required></label><label>Subject<select name="subject" required><option value="">Select</option><option>Sales</option><option>Support</option><option>Feedback</option></select></label><label class="wide">Message<textarea name="message" rows="3" maxlength="200" placeholder="Message"></textarea></label><button type="submit">Send message</button><button type="reset">Reset</button><output></output></form></section>
+<section id="job"><h2>Job application</h2><form data-form="job"><label>Full name<input type="text" name="name" id="job-name" placeholder="" required></label><label>Experience (years)<input type="number" name="exp" id="job-exp" placeholder="0" min="0" max="40" required></label><label>LinkedIn URL<input type="url" name="url" id="job-url" placeholder="https://" required></label><label>Expected joining date<input type="date" name="join" id="job-join" placeholder="" required></label><label>Position<select name="role" required><option value="">Select</option><option>QA Engineer</option><option>SDET</option><option>Developer</option><option>Manager</option></select></label><fieldset><legend>Work mode</legend><label><input type="radio" name="mode" value="Remote">Remote</label><label><input type="radio" name="mode" value="Hybrid">Hybrid</label><label><input type="radio" name="mode" value="Office">Office</label></fieldset><fieldset><legend>Tools known</legend><label><input type="checkbox" name="tools" value="Selenium">Selenium</label><label><input type="checkbox" name="tools" value="Puppeteer">Puppeteer</label><label><input type="checkbox" name="tools" value="Playwright">Playwright</label><label><input type="checkbox" name="tools" value="Cypress">Cypress</label></fieldset><label>Resume<input type="file" name="resume" id="job-resume" placeholder="" accept=".pdf,.docx"></label><button type="submit">Apply</button><button type="reset">Reset</button><output></output></form></section>
+<section id="booking"><h2>Flight booking</h2><form data-form="booking"><fieldset><legend>Trip type</legend><label><input type="radio" name="trip" value="One way">One way</label><label><input type="radio" name="trip" value="Round trip">Round trip</label></fieldset><label>From<select name="from" required><option value="">Select</option><option>Delhi</option><option>Mumbai</option><option>Chennai</option><option>Bengaluru</option></select></label><label>To<select name="to" required><option value="">Select</option><option>Delhi</option><option>Mumbai</option><option>Chennai</option><option>Bengaluru</option></select></label><label>Departure<input type="date" name="dep" id="booking-dep" placeholder="" required></label><label>Return<input type="date" name="ret" id="booking-ret" placeholder="" ></label><label>Passengers<input type="number" name="pax" id="booking-pax" placeholder="1" min="1" max="9" value="1"></label><label>Class<select name="class" required><option value="">Select</option><option>Economy</option><option>Business</option><option>First</option></select></label><button type="submit">Search flights</button><button type="reset">Reset</button><output></output></form></section>
+<section id="pay"><h2>Payment (test data only)</h2><form data-form="pay"><label>Name on card<input type="text" name="holder" id="pay-holder" placeholder="" required></label><label>Card number<input type="text" name="card" id="pay-card" placeholder="4111 1111 1111 1111" required maxlength="19"></label><label>Expiry<input type="month" name="expiry" id="pay-expiry" placeholder="" required></label><label>CVV<input type="password" name="cvv" id="pay-cvv" placeholder="123" pattern="[0-9]{3}" required></label><fieldset><legend>Method</legend><label><input type="radio" name="method" value="Card">Card</label><label><input type="radio" name="method" value="UPI">UPI</label><label><input type="radio" name="method" value="Net banking">Net banking</label></fieldset><label>Billing PIN code<input type="text" name="pin" id="pay-pin" placeholder="600001" pattern="[0-9]{6}" required></label><button type="submit">Pay now</button><button type="reset">Reset</button><output></output></form></section>
+<section id="survey"><h2>Feedback survey</h2><form data-form="survey"><fieldset><legend>How satisfied are you?</legend><label><input type="radio" name="score" value="1">1</label><label><input type="radio" name="score" value="2">2</label><label><input type="radio" name="score" value="3">3</label><label><input type="radio" name="score" value="4">4</label><label><input type="radio" name="score" value="5">5</label></fieldset><fieldset><legend>Recommend us?</legend><label><input type="radio" name="rec" value="Yes">Yes</label><label><input type="radio" name="rec" value="No">No</label><label><input type="radio" name="rec" value="Maybe">Maybe</label></fieldset><label>Favourite colour<input type="color" name="colour" id="survey-colour" placeholder="" value="#0b6e75"></label><label>Confidence<input type="range" name="conf" id="survey-conf" placeholder="" ></label><label class="wide">Comments<textarea name="comments" rows="3" maxlength="200" placeholder="Comments"></textarea></label><button type="submit">Submit</button><button type="reset">Reset</button><output></output></form></section>
+<section id="wizard"><h2>Multi-step signup</h2><form data-form="wizard">
+<fieldset class="step"><legend>Step 1: Account</legend><input name="user" placeholder="Choose username" required><input name="pw" id="pw1" type="password" placeholder="Password (8+ characters)" minlength="8" required><input id="pw2" type="password" placeholder="Confirm password" required><label><input type="checkbox" id="showPw">Show password</label></fieldset>
+<fieldset class="step" hidden disabled><legend>Step 2: Profile</legend><input name="city" placeholder="City" required><input name="company" placeholder="Company"></fieldset>
+<fieldset class="step" hidden disabled><legend>Step 3: Confirm</legend><label><input type="checkbox" required>Details are correct</label></fieldset>
+<button type="button" id="back">Back</button><button type="button" id="fwd">Next</button><button type="submit" id="finish" hidden>Finish</button><output></output></form></section>
+<section id="shop"><h2>Shopping cart</h2><div id="products"></div><p>Coupon <input id="coupon" placeholder="Try SAVE10"><button id="apply">Apply</button></p><ul id="cart"></ul><p>Total: ₹<b id="total">0</b></p><button id="checkout">Checkout</button></section>
+<section id="extras"><h2>More elements</h2>
+<p><label>Grouped dropdown<select><optgroup label="Fruit"><option>Mango</option></optgroup><optgroup label="Vegetable"><option>Carrot</option></optgroup></select></label></p>
+<p>Meter <meter min="0" max="100" low="30" high="80" value="65"></meter></p>
+<p><input type="checkbox" id="tri"> Indeterminate checkbox</p>
+<ol reversed><li>Ordered item A</li><li>Ordered item B</li></ol><dl><dt>Term</dt><dd>Definition</dd></dl>
+<p aria-busy="true">Busy region</p><button aria-expanded="false" id="exp">Show more</button><p id="moreText" hidden>Hidden details revealed.</p>
+<ul id="sortable"><li draggable="true">First</li><li draggable="true">Second</li><li draggable="true">Third</li></ul>
+<div style="height:60px;overflow:auto"><div style="width:1500px">Scroll sideways to find the button <button style="margin-left:1100px">Far right</button></div></div></section>
+
+<section id="more-fields"><h2>More fields</h2><form data-form="morefields"><label>Middle name<input type="text" name="middle"></label><label>Father's name<input type="text" name="father"></label><label>Mother's name<input type="text" name="mother"></label><label>Preferred username<input type="text" name="handle" autocomplete="username"></label><label>Company<input type="text" name="company" autocomplete="organization"></label><label>Job title<input type="text" name="jobtitle" autocomplete="organization-title"></label><label>Confirm email<input type="email" name="email2"></label><label>New password<input type="password" name="newpw" autocomplete="new-password"></label><label>Confirm new password<input type="password" name="newpw2" autocomplete="new-password"></label><label>Alternate phone<input type="tel" name="altphone"></label><label>Street address<input type="text" name="street" autocomplete="street-address"></label><label>City<input type="text" name="city" autocomplete="address-level2"></label><label>State / Province<input type="text" name="region" autocomplete="address-level1"></label><label>ZIP / Postal code<input type="text" name="zip" autocomplete="postal-code" inputmode="numeric"></label><label>Referral code<input type="text" name="referral"></label><label>National ID number<input type="text" name="nid"></label><label>Passport number<input type="text" name="passport"></label><label>Verification code<input type="text" name="vcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><label>Birth date (DD/MM/YYYY)<input type="text" name="dobtext" placeholder="DD/MM/YYYY" maxlength="10"></label><label>Card expiry (MM/YY)<input type="text" name="mmyy" placeholder="MM/YY" maxlength="5"></label><label>Masked mobile<input type="tel" id="masked" name="masked" placeholder="+91 XXXXX-XXXXX"></label><label>Gender<select name="gender2"><option value="">Select</option><option>Male</option><option>Female</option><option>Non-binary</option></select></label><button type="submit">Save details</button><output></output></form></section>
+<section id="custom-widgets"><h2>Custom widgets</h2>
+<p>Plan</p><div class="dd" id="plan"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">Select plan</button><ul class="dd-list" role="listbox" hidden><li role="option">Free</li><li role="option">Pro</li><li role="option">Team</li><li role="option">Enterprise</li></ul></div>
+<p>Country (searchable)</p><div class="dd" id="ctry"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">Select a country</button><div class="dd-list" hidden><input type="search" placeholder="Search country"><ul role="listbox"><li role="option">Australia</li><li role="option">Brazil</li><li role="option">Canada</li><li role="option">China</li><li role="option">Denmark</li><li role="option">Egypt</li><li role="option">France</li><li role="option">Germany</li><li role="option">India</li><li role="option">Italy</li><li role="option">Japan</li><li role="option">Kenya</li><li role="option">Mexico</li><li role="option">Nepal</li><li role="option">Norway</li></ul></div></div>
+<p>Mobile with dial code</p><div style="display:flex;gap:6px"><div class="dd" id="dial"><button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false">+91</button><ul class="dd-list" role="listbox" hidden><li role="option">+91</li><li role="option">+1</li><li role="option">+44</li></ul></div><input type="tel" id="dialPhone" placeholder="Mobile number"></div>
+<p id="rgLabel">Delivery speed</p><div role="radiogroup" aria-labelledby="rgLabel" id="speed"><button type="button" role="radio" aria-checked="false">Standard</button><button type="button" role="radio" aria-checked="false">Express</button><button type="button" role="radio" aria-checked="false">Overnight</button></div>
+<p><span role="checkbox" aria-checked="false" tabindex="0" id="news">Subscribe to newsletter</span></p>
+<p><button type="button" role="switch" aria-checked="false" id="dark">Dark mode</button></p>
+<p>Interests</p><div id="tags"><button type="button" aria-pressed="false">Music</button><button type="button" aria-pressed="false">Cricket</button><button type="button" aria-pressed="false">Travel</button></div>
+<p>Drop zone <label class="box" style="display:block">Tap to upload<input type="file" hidden></label></p>
+<p><button type="button" id="openDlg">Edit profile</button></p><dialog id="profile"><form method="dialog"><label>Nickname<input name="nick"></label><label>Bio<textarea name="bio" rows="2"></textarea></label><button value="ok">Save profile</button></form></dialog>
+</section>
+<section><h2>Result log</h2><pre id="log" style="white-space:pre-wrap"></pre></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),on=(s,e,f)=>$(s).addEventListener(e,f),log=m=>$('#log').textContent=m+'\n'+$('#log').textContent;
+const opt=(s,a)=>a.forEach(v=>$(s).add(new Option(v,v)));
+opt('#day',[...Array(31)].map((_,i)=>i+1));opt('#month','Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '));opt('#year',[...Array(80)].map((_,i)=>2026-i));
+$('#hobbies').innerHTML=['Reading','Music','Sports','Travel'].map(h=>`<label><input type="checkbox" name="hobby" value="${h}">${h}</label>`).join('');
+on('#all','change',e=>document.querySelectorAll('[name=hobby]').forEach(c=>c.checked=e.target.checked));
+const places={India:['Delhi','Karnataka','Maharashtra','Tamil Nadu'],USA:['California','Texas','New York'],Australia:['Victoria','Queensland']};
+opt('#country',Object.keys(places));
+on('#country','change',e=>{const s=$('#state');s.length=1;s.disabled=!e.target.value;opt('#state',places[e.target.value]||[])});
+on('#regForm','submit',e=>{e.preventDefault();const d={};new FormData(e.target).forEach((v,k)=>{v=v.name??v;d[k]=k in d?[].concat(d[k],v):v});log('Registered: '+JSON.stringify(d))});
+on('#loginForm','submit',e=>{e.preventDefault();$('#loginMsg').textContent=$('#username').value==='student'&&$('#password').value==='Password123'?'Login successful':'Invalid credentials'});
+$('#types').innerHTML='text password email number tel url search date time datetime-local month week color range file checkbox radio image hidden submit reset button'.split(' ').map(t=>`<label>${t}<br><input type="${t}" id="type-${t}" placeholder="Enter ${t}" ${t=='image'?'alt="Image button"':''}></label>`).join('');
+on('#enableBtn','click',()=>setTimeout(()=>{$('#late').disabled=false;$('#late').placeholder='Enabled'},3000));
+on('#auto','input',e=>{const q=e.target.value.toLowerCase();$('#sugg').innerHTML=q?['Apple','Apricot','Banana','Cherry','Grape','Mango','Orange'].filter(f=>f.toLowerCase().includes(q)).map(f=>`<li><button type="button">${f}</button></li>`).join(''):''});
+on('#sugg','click',e=>{if(e.target.matches('button')){$('#auto').value=e.target.textContent;$('#sugg').innerHTML=''}});
+for(let i=0;i<4;i++){const x=document.createElement('input');x.maxLength=1;x.size=1;x.className='otp';x.inputMode='numeric';x.oninput=()=>{if(x.value)x.nextElementSibling?.focus();const v=[...document.querySelectorAll('.otp')].map(o=>o.value).join('');if(v.length==4)log(v=='1234'?'OTP verified':'Wrong OTP')};$('#otp').append(x)}
+on('#keys','keydown',e=>$('#keyOut').textContent=e.key);
+on('#single','click',()=>log('Single click'));on('#double','dblclick',()=>log('Double click'));
+on('#context','contextmenu',e=>{e.preventDefault();log('Right click')});
+let t0;on('#hold','pointerdown',()=>t0=Date.now());on('#hold','pointerup',()=>log('Held '+(Date.now()-t0)+' ms'));
+$('#dyn').id='btn-'+Date.now();
+on('#custom','click',e=>{if(e.target.matches('button'))log('Chose '+e.target.textContent)});
+on('#al','click',()=>{alert('Simple alert');log('Alert closed')});on('#co','click',()=>log('Confirm: '+confirm('Proceed?')));on('#pr','click',()=>log('Prompt: '+prompt('Your name?')));
+on('#openModal','click',()=>$('#modal').showModal());
+on('#toastBtn','click',()=>{$('#toast').textContent='Saved successfully';setTimeout(()=>$('#toast').textContent='',3000)});
+const popup=f=>{const w=open('','_blank',f);if(w)w.document.write('<title>Child window</title><h1 id="child">Child window</h1>')};
+on('#newTab','click',e=>{e.preventDefault();popup('')});on('#newWin','click',()=>popup('width=400,height=300'));
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>$('#panel').textContent='Content '+b.dataset.t);
+on('#slider','input',e=>$('#sv').textContent=e.target.value);
+on('#start','click',()=>{let v=0;const i=setInterval(()=>{$('#prog').value=v+=10;if(v>=100)clearInterval(i)},400)});
+for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent='☆';b.ariaLabel=i+' stars';b.onclick=()=>[...$('#stars').children].forEach((s,j)=>s.textContent=j<i?'★':'☆');$('#stars').append(b)}
+on('#toggle','click',e=>{const v=e.target.ariaChecked!=='true';e.target.ariaChecked=String(v);e.target.textContent='Notifications: '+(v?'on':'off')});
+on('#drag-item','dragstart',e=>e.dataTransfer.setData('text','x'));on('#drop-zone','dragover',e=>e.preventDefault());
+on('#drop-zone','drop',e=>{e.preventDefault();$('#drop-zone').textContent='Dropped!'});
+on('#load','click',()=>{$('#loaded').textContent='Loading...';setTimeout(()=>$('#loaded').innerHTML='<p class="result">Data loaded</p>',1000+Math.random()*3000)});
+on('#vanish','click',e=>setTimeout(()=>e.target.remove(),2000));
+let ver=0;on('#stale','click',()=>$('#staleBox').innerHTML=`<span class="stale">Version ${++ver}</span>`);
+let n=0;const more=()=>{for(let i=0;i<15;i++)$('#inf').insertAdjacentHTML('beforeend',`<p class="item">Item ${++n}</p>`)};more();
+on('#inf','scroll',e=>{const x=e.target;if(x.scrollTop+x.clientHeight>=x.scrollHeight-5&&n<300)more()});
+let rows=[...Array(47)].map((_,i)=>[i+1,['Asha','Ravi','John','Meera','Sara','Imran'][i%6]+' '+(i+1),['Pune','Delhi','Chennai','London','Sydney'][i%5],30000+(i*7919)%60000]),pg=0,dir=1;
+function draw(){const q=$('#search').value.toLowerCase(),f=rows.filter(r=>r.join(' ').toLowerCase().includes(q)),max=Math.max(1,Math.ceil(f.length/8));pg=Math.min(Math.max(pg,0),max-1);
+$('tbody').innerHTML=f.slice(pg*8,pg*8+8).map(r=>`<tr data-id="${r[0]}">${r.map(c=>`<td>${c}</td>`).join('')}<td><button class="del">Delete</button></td></tr>`).join('');$('#page').textContent=`Page ${pg+1} of ${max}`}
+document.querySelectorAll('th').forEach((h,i)=>{if(i<4)h.onclick=()=>{dir=-dir;rows.sort((a,b)=>(a[i]>b[i]?1:-1)*-dir);draw()}});
+on('#search','input',()=>{pg=0;draw()});on('#prev','click',()=>{pg--;draw()});on('#next','click',()=>{pg++;draw()});
+on('tbody','click',e=>{if(e.target.matches('.del')){const id=+e.target.closest('tr').dataset.id;rows=rows.filter(r=>r[0]!==id);log('Deleted row '+id);draw()}});draw();
+$('#shadow').attachShadow({mode:'open'}).innerHTML='<p>Inside shadow root</p><input placeholder="Shadow input"><button>Shadow button</button>';
+$('#dl').href=URL.createObjectURL(new Blob(['Practice download file'],{type:'text/plain'}));$('#dl').download='sample.txt';
+const c=$('#cv').getContext('2d');c.strokeStyle='#0b6e75';c.lineWidth=3;let down=false;
+on('#cv','pointerdown',e=>{down=true;c.beginPath();c.moveTo(e.offsetX,e.offsetY)});on('#cv','pointermove',e=>{if(down){c.lineTo(e.offsetX,e.offsetY);c.stroke()}});addEventListener('pointerup',()=>down=false);
+on('#geo','click',()=>navigator.geolocation.getCurrentPosition(p=>$('#geoOut').textContent=p.coords.latitude+', '+p.coords.longitude,e=>$('#geoOut').textContent=e.message));
+on('#copy','click',()=>navigator.clipboard.writeText('Practice text').then(()=>log('Copied'),()=>log('Copy blocked')));
+$('#many').innerHTML=[...Array(1000)].map((_,i)=>`<button class="cell" data-testid="cell-${i+1}">${i+1}</button>`).join('');
+
+document.querySelectorAll('form[data-form]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const d={};new FormData(f).forEach((v,k)=>{v=v.name??v;d[k]=k in d?[].concat(d[k],v):v});if(d.card)d.card='****';delete d.cvv;delete d.pw;f.querySelector('output').textContent='Success: '+JSON.stringify(d)}));
+let step=0;const steps=[...document.querySelectorAll('.step')];
+const show=()=>{steps.forEach((s,i)=>{s.hidden=i!==step;s.disabled=i>step});$('#back').hidden=!step;$('#fwd').hidden=step===2;$('#finish').hidden=step!==2};show();
+on('#fwd','click',()=>{$('#pw2').setCustomValidity($('#pw1').value===$('#pw2').value?'':'Passwords do not match');if([...steps[step].querySelectorAll('input')].every(x=>x.reportValidity())){step++;show()}});
+on('#back','click',()=>{step--;show()});
+on('#showPw','change',e=>$('#pw1').type=$('#pw2').type=e.target.checked?'text':'password');
+let cart=[],off=0;const items={Keyboard:999,Mouse:499,Monitor:8999,Headset:1499};
+$('#products').innerHTML=Object.entries(items).map(([n,p])=>`<button class="add" data-name="${n}">Add ${n} ₹${p}</button>`).join('');
+const paint=()=>{$('#cart').innerHTML=cart.map((n,i)=>`<li>${n} <button data-i="${i}">Remove</button></li>`).join('');$('#total').textContent=Math.round(cart.reduce((s,n)=>s+items[n],0)*(1-off))};
+on('#products','click',e=>{if(e.target.dataset.name){cart.push(e.target.dataset.name);paint()}});
+on('#cart','click',e=>{if(e.target.dataset.i){cart.splice(e.target.dataset.i,1);paint()}});
+on('#apply','click',()=>{off=$('#coupon').value==='SAVE10'?.1:0;log(off?'Coupon applied':'Invalid coupon');paint()});
+on('#checkout','click',()=>log(cart.length?'Order placed: '+$('#total').textContent:'Cart is empty'));
+$('#tri').indeterminate=true;
+on('#exp','click',e=>{const o=$('#moreText').hidden;$('#moreText').hidden=!o;e.target.ariaExpanded=String(o)});
+let drag;on('#sortable','dragstart',e=>{drag=e.target;e.dataTransfer.setData('text','x')});on('#sortable','dragover',e=>e.preventDefault());on('#sortable','drop',e=>{e.preventDefault();if(e.target.matches('li'))e.target.before(drag)});
+
+const picked=()=>$('#msOut').textContent='Selected: '+([...$('#ms').selectedOptions].map(o=>o.value).join(', ')||'none');
+on('#ms','change',picked);
+const setAll=v=>{[...$('#ms').options].forEach(o=>o.selected=v);picked()};
+on('#msAll','click',()=>setAll(true));on('#msNone','click',()=>setAll(false));
+on('#chk','change',()=>$('#chkOut').textContent=[...document.querySelectorAll('#chk :checked')].map(c=>c.value).join(', '));
+document.addEventListener('selectionchange',()=>{const i=$('#selInput'),t=document.activeElement===i?i.value.slice(i.selectionStart,i.selectionEnd):String(getSelection());$('#selOut').textContent='Selected text: '+(t||'none')});
+const tree={Electronics:{Phones:['Android','iPhone'],Laptops:['Gaming','Business']},Clothing:{Men:['Shirt','Jeans'],Women:['Saree','Kurti']}};
+const fill=(s,a)=>{const e=$(s);e.length=1;e.disabled=!a.length;opt(s,a)};
+opt('#cat',Object.keys(tree));
+on('#cat','change',()=>{fill('#sub',Object.keys(tree[$('#cat').value]||{}));fill('#item',[])});
+on('#sub','change',()=>fill('#item',tree[$('#cat').value]?.[$('#sub').value]||[]));
+on('.nest','click',e=>{if(e.target.matches('button'))log('Menu choice: '+e.target.textContent)});
+on('#openForm','click',()=>{$('#selForm').returnValue='';$('#selForm').showModal()});
+on('#selForm','close',()=>{const d=new FormData($('#selForm form'));$('#formOut').textContent=$('#selForm').returnValue==='cancel'||!d.get('course')?'Cancelled':'Saved: '+[...d.values()].filter(Boolean).join(', ')});
+
+$('#sheetList').innerHTML=['Java','Python','JavaScript','Selenium','Puppeteer','TestNG','Jenkins','Git'].map(t=>`<label><input type="checkbox" value="${t}"> ${t}</label>`).join('');
+on('#openSheet','click',()=>$('#sheet').showModal());
+on('#openSheetMulti','click',()=>$('#sheetMulti').showModal());
+on('#sheet','click',e=>{if(e.target.dataset.v){$('#sheetOut').textContent='Selected: '+e.target.dataset.v;$('#sheet').close()}});
+on('#sheetSearch','input',e=>document.querySelectorAll('#sheetList label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase())));
+on('#sheetDone','click',()=>{$('#sheetOut').textContent='Selected: '+([...document.querySelectorAll('#sheetList :checked')].map(c=>c.value).join(', ')||'none');$('#sheetMulti').close()});
+['#sheet','#sheetMulti'].forEach(s=>on(s,'click',e=>{if(e.target.matches('.close')||(e.target===$(s)&&e.clientY<$(s).getBoundingClientRect().top))$(s).close()}));
+$('#type-button').value='Button';$('#type-color').value='#0b6e75';
+
+let q=1;const setQ=d=>{q=Math.max(1,q+d);$('#qty').textContent=q};on('#inc','click',()=>setQ(1));on('#dec','click',()=>setQ(-1));
+on('#like','click',e=>{const v=e.target.ariaPressed!=='true';e.target.ariaPressed=String(v);e.target.textContent=v?'Liked':'Like'});
+on('#spin','click',()=>{$('#spinner').hidden=false;setTimeout(()=>$('#spinner').hidden=true,3000)});
+on('#chipIn','keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){const b=document.createElement('button');b.textContent=e.target.value.trim()+' ×';b.onclick=()=>b.remove();$('#chipList').append(b);e.target.value=''}});
+on('#confirmDel','click',()=>{$('#sure').returnValue='';$('#sure').showModal()});on('#sure','close',()=>log('Delete confirmed: '+($('#sure').returnValue==='yes')));
+on('#counted','input',e=>$('#count').textContent=e.target.value.length);
+let tm;on('#timer','click',()=>{clearInterval(tm);let s=5;$('#secs').textContent=s;tm=setInterval(()=>{$('#secs').textContent=--s;if(!s){clearInterval(tm);log('Countdown done')}},1000)});
+on('#shuffle','click',()=>{const l=$('#shuf');[...l.children].sort(()=>Math.random()-.5).forEach(x=>l.append(x))});
+
+document.querySelectorAll('.dd').forEach(d=>{const b=d.querySelector('.dd-btn'),l=d.querySelector('.dd-list'),s=d.querySelector('input[type=search]');
+const set=o=>{l.hidden=!o;b.setAttribute('aria-expanded',String(o))};
+b.onclick=()=>set(l.hidden);
+l.addEventListener('click',e=>{const li=e.target.closest('[role=option]');if(li){b.textContent=li.textContent;set(false);log('Chose '+li.textContent)}});
+if(s)s.oninput=()=>l.querySelectorAll('[role=option]').forEach(li=>li.hidden=!li.textContent.toLowerCase().includes(s.value.toLowerCase()));
+document.addEventListener('click',e=>{if(!d.contains(e.target))set(false)})});
+on('#speed','click',e=>{if(e.target.matches('[role=radio]'))document.querySelectorAll('#speed [role=radio]').forEach(x=>x.ariaChecked=String(x===e.target))});
+['#news','#dark'].forEach(s=>on(s,'click',e=>e.target.ariaChecked=String(e.target.ariaChecked!=='true')));
+on('#tags','click',e=>{if(e.target.matches('button'))e.target.ariaPressed=String(e.target.ariaPressed!=='true')});
+on('#openDlg','click',()=>$('#profile').showModal());
+on('#masked','input',e=>{const d=e.target.value.replace(/^\s*\+91/,'').replace(/\D/g,'').slice(0,10),v=d?'+91 '+[d.slice(0,5),d.slice(5)].filter(Boolean).join('-'):'';if(e.target.value!==v)e.target.value=v});
+</script></body></html>

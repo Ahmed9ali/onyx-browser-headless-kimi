@@ -1,0 +1,6 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}button{padding:14px}.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}.ov.h{display:none}.box{background:#fff;padding:30px;width:240px}</style>
+<button id="open">Open Backdrop Dialog</button>
+<div class="ov h" id="m"><div class="box"><h3>Backdrop Click to Dismiss</h3><p>Tap outside</p></div></div>
+<script>var m=document.getElementById("m");document.getElementById("open").onclick=function(){m.classList.remove("h")};
+var fade=location.search.indexOf("fade")>=0;
+m.addEventListener("click",function(e){if(e.target!==m)return;if(location.search.indexOf("stays")>=0)return;if(fade){m.style.transition="opacity .2s";m.style.opacity=0;m.style.pointerEvents="none"}else m.classList.add("h")});</script>

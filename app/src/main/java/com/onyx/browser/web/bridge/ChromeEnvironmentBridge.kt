@@ -24,6 +24,11 @@ object ChromeEnvironmentBridge {
                 var ref = (document.referrer || '').toLowerCase();
                 var path = (location.pathname || '').toLowerCase();
 
+                // A bot-check frame (Cloudflare Turnstile, hCaptcha, reCAPTCHA, DataDome...) measures the browser itself: every patched
+                // native it finds (toString, own properties of navigator, wrapped Object.keys) counts against it. It gets the browser
+                // exactly as the engine made it, so this script does nothing there.
+                if (/challenges\.cloudflare\.com|turnstile|recaptcha|hcaptcha|datadome|perimeterx|kasada|geetest|arkose|funcaptcha/i.test(host + ' ' + href)) return;
+
                 var isAuthOrChallenge = /facebook\.com|meta\.com|fb\.com|fb\.me|fbcdn\.net|facebook\.net|fbsbx\.com|instagram\.com|cdninstagram\.com|messenger\.com|threads\.net|accountkit\.com|arkose|funcaptcha|matchkey|turnstile|recaptcha|hcaptcha|datadome|perimeterx|kasada|geetest|challenges\.cloudflare\.com/i.test(host + ' ' + href + ' ' + ref) ||
                     path.indexOf('/checkpoint/') !== -1 || path.indexOf('/auth/') !== -1 ||
                     path.indexOf('/captcha/') !== -1 || path.indexOf('/challenge/') !== -1 || path.indexOf('/fc/') !== -1 ||
@@ -110,11 +115,8 @@ object ChromeEnvironmentBridge {
                         }, 'toJSON')
                     };
 
-                    Object.defineProperty(navigator, 'userAgentData', {
-                        get: makeNative(function() { return uaData; }, 'get userAgentData'),
-                        enumerable: true,
-                        configurable: true
-                    });
+                    // v38: on the prototype only, where the real getter lives. An OWN property on the navigator object is what
+                    // bot detectors look for.
                     if (window.Navigator && window.Navigator.prototype) {
                         try {
                             Object.defineProperty(window.Navigator.prototype, 'userAgentData', {
@@ -127,12 +129,15 @@ object ChromeEnvironmentBridge {
                 } catch (_) {}
 
                 // ── 3. Enforce navigator.webdriver = false ───────────────────────────
+                // (already false in a normal WebView: only a browser that reports true gets the patch, on the prototype)
                 try {
-                    Object.defineProperty(navigator, 'webdriver', {
-                        get: function() { return false; },
-                        enumerable: true,
-                        configurable: true
-                    });
+                    if (navigator.webdriver) {
+                        Object.defineProperty(window.Navigator.prototype, 'webdriver', {
+                            get: makeNative(function() { return false; }, 'get webdriver'),
+                            enumerable: true,
+                            configurable: true
+                        });
+                    }
                 } catch (_) {}
 
                 // ── 4. Mask Java bridge references from Window reflection ────────────

@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px sans-serif;margin:0 20px}.lab{font-size:12px;margin:14px 0 6px}select{width:100%;padding:6px;font-size:14px}.trg{border:1px solid #bbb;border-radius:6px;padding:8px 10px;cursor:pointer}.relative{position:relative}.menu{position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid #bbb;box-shadow:0 4px 8px #0002;z-index:10;max-height:150px;overflow:auto}.g{padding:4px 10px;font-size:11px;color:#777}.opt{padding:8px 10px;cursor:pointer;font-size:13px}.card{border:1px solid #cdf;border-radius:8px;margin-top:20px;padding:12px}.id{border:1px solid #ddd;border-radius:6px;padding:8px;margin:6px 0;cursor:pointer}</style></head><body>
+<div id="form"><h3>Select Menu</h3>
+<div class="lab">Standard HTML Select</div><select id="oldSelectMenu"><option>Red</option><option>Blue</option><option>Green</option></select>
+<div class="lab">Standard Multi-Select</div><div id="standardMultiSelect" role="listbox" aria-multiselectable="true" style="border:1px solid #bbb;padding:6px;height:90px"><div role="option">Volvo</div><div role="option">Saab</div><div role="option">Opel</div><div role="option">Audi</div></div>
+<div class="lab">Custom Select (React/Div based)</div><div class="relative" id="wrap"><div class="trg" id="trg">Select Option</div></div>
+</div>
+<div class="card"><b>QA Automation Helper</b><div>Target IDs</div><div class="id">#oldSelectMenu</div><div class="id">#standardMultiSelect</div><div class="id">#withOptGroup</div></div>
+<div style="height:600px"></div>
+<script>
+var w=document.getElementById("wrap"),t=document.getElementById("trg");
+t.addEventListener("click",function(){var m=document.getElementById("menu");if(m){m.remove();return}
+ setTimeout(function(){m=document.createElement("div");m.id="menu";m.className="menu";
+ m.innerHTML='<div class="g">Group 1</div><div class="opt">Group 1, Option 1</div><div class="opt">Group 1, Option 2</div><div class="g">Group 2</div><div class="opt">Group 2, Option 1</div><div class="opt">Group 2, Option 2</div><div class="opt">A root option</div><div class="opt">Another root option</div>';
+ w.appendChild(m);m.addEventListener("click",function(e){if(e.target.className==="opt"){t.textContent=e.target.textContent;m.remove()}})},80)});
+</script></body></html>

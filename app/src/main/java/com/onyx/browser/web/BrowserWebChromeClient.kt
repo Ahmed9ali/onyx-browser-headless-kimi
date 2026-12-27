@@ -6,7 +6,10 @@ import android.view.View
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import com.onyx.browser.automation.AutomationEngine
 import android.webkit.WebView
 
 open class BrowserWebChromeClient(
@@ -31,6 +34,20 @@ open class BrowserWebChromeClient(
     }
 
     override fun getDefaultVideoPoster(): Bitmap? = TRANSPARENT_VIDEO_POSTER
+
+    // JavaScript popups. The automation answers them during a replay (an open popup freezes the page, and the run with it) and
+    // remembers the person's answer while recording; at any other time the normal WebView dialog is shown.
+    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean =
+        AutomationEngine.onPageDialog(view, "alert", message, null, result) || super.onJsAlert(view, url, message, result)
+
+    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean =
+        AutomationEngine.onPageDialog(view, "confirm", message, null, result) || super.onJsConfirm(view, url, message, result)
+
+    override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean =
+        AutomationEngine.onPageDialog(view, "prompt", message, defaultValue, result) || super.onJsPrompt(view, url, message, defaultValue, result)
+
+    override fun onJsBeforeUnload(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean =
+        AutomationEngine.onPageDialog(view, "unload", message, null, result) || super.onJsBeforeUnload(view, url, message, result)
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {
         super.onProgressChanged(view, newProgress)

@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}section{margin-bottom:24px}.list{list-style:none;margin:0;padding:0;border:1px solid #888;background:#fff;position:absolute;width:300px;z-index:4}.list li{display:flex;justify-content:space-between;padding:12px}button,input{font-size:16px;padding:12px;width:300px}.hint{font-size:14px}</style>
+<section><h3>Custom Dropdown Listbox</h3><div class="wrap"><button type="button" id="prio" aria-haspopup="listbox" aria-expanded="false">Choose priority</button></div><p id="out">Priority not selected</p><button class="hint" type="button">Show Hint</button></section>
+<section><h3>Searchable City Combobox</h3><label for="city">City</label><div class="wrap"><input id="city" role="combobox" aria-expanded="false" autocomplete="off" placeholder="Search city"><span id="badge">EMPTY</span></div><p id="cout">No city selected</p></section>
+<div style="height:600px"></div>
+<script>
+var P=[["Low Priority","priority-low"],["Medium Priority","priority-medium"],["High Priority","priority-high"]],C=[["Pune","MH"],["Mumbai","MH"],["Bengaluru","KA"],["Delhi","DL"],["Hyderabad","TS"]];
+var btn=document.getElementById("prio"),city=document.getElementById("city");
+function close(){var l=document.querySelector(".list");if(l)l.remove();btn.setAttribute("aria-expanded","false");city.setAttribute("aria-expanded","false")}
+function list(after,rows,pick){close();var u=document.createElement("ul");u.className="list";u.setAttribute("role","listbox");if(!rows.length){u.innerHTML="<p>No city matches found</p>"}rows.forEach(function(r){var li=document.createElement("li");li.setAttribute("role","option");li.innerHTML="<span>"+r[0]+"</span><code>"+r[1]+"</code>";li.onclick=function(){close();pick(r)};u.appendChild(li)});after.parentElement.appendChild(u)}
+btn.onclick=function(){if(btn.getAttribute("aria-expanded")==="true"){close();return}list(btn,P,function(r){btn.textContent=r[0];document.getElementById("out").textContent="Priority selected: "+r[0]});btn.setAttribute("aria-expanded","true")};
+function showCity(){var q=city.value.toLowerCase();list(city,C.filter(function(c){return c[0].toLowerCase().indexOf(q)>=0}),function(r){city.value=r[0];document.getElementById("badge").textContent=r[0].toUpperCase();document.getElementById("cout").textContent="City selected: "+r[0]});city.setAttribute("aria-expanded","true")}
+city.onfocus=city.onclick=city.oninput=showCity;
+</script>

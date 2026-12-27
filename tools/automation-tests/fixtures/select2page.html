@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="vendor/select2.min.css"><style>body{font:16px sans-serif;margin:12px}h3{margin:28px 0 8px}label{display:block;margin:6px 0}.w{width:100%}</style></head><body>
+<h3>Drop Down with Search</h3><label for="country">Select Country :</label>
+<select id="country" class="w"><option value="">Select</option><option>Australia</option><option>Bangladesh</option><option>Denmark</option><option>Hong Kong</option><option>India</option><option>Japan</option><option>Netherlands</option><option>New Zealand</option><option>South Africa</option><option>United States of America</option></select>
+<h3>Select Multiple Values with search</h3><label for="states">Select State :</label>
+<select id="states" multiple class="w"></select>
+<h3>Drop Down with Disabled values</h3><label for="dis">Select Country :</label>
+<select id="dis" class="w"><option>Puerto Rico</option><option>American Samoa</option><option disabled>Guam</option><option>Northern Mariana Islands</option><option disabled>Virgin Islands</option><option>Palau</option></select>
+<script src="vendor/jquery.min.js"></script><script src="vendor/select2.min.js"></script>
+<script>
+var ST="Alabama,Alaska,Arizona,Arkansas,California,Colorado,Connecticut,Delaware,Florida,Georgia,Hawaii,Idaho,Illinois,Indiana,Iowa,Kansas,Kentucky,Louisiana,Maine,Maryland,Massachusetts,Michigan,Minnesota,Mississippi,Missouri,Montana,Nebraska,Nevada,New Hampshire,New Jersey,New Mexico,New York,North Carolina,North Dakota,Ohio,Oklahoma,Oregon,Pennsylvania,Rhode Island,South Carolina,South Dakota,Tennessee,Texas,Utah,Vermont,Virginia,Washington,West Virginia,Wisconsin,Wyoming".split(",");
+ST.forEach(function(s){$("#states").append(new Option(s,s))});
+$("#country").select2();$("#states").select2({placeholder:"Select state(s)"});$("#dis").select2();
+</script></body></html>

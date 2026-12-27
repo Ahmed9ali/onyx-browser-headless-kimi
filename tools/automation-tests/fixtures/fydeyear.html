@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}.fl{margin:14px 0 6px;color:#444}.sel{border:1px solid #aaa;border-radius:6px;padding:12px;height:24px;cursor:pointer;position:relative}#pop{display:none;position:absolute;left:12px;right:12px;background:#fff;border:1px solid #888;max-height:180px;overflow:auto;z-index:5}#pop.o{display:block}#pop div{padding:10px;cursor:pointer}</style></head><body>
+<p>Tell us about you</p>
+<div class="fl">Birth year</div>
+<div class="sel" id="by" data-type="fydeos_select"><span class="choose_value" id="bv"></span></div>
+<div id="pop"></div>
+<div class="fl">Email</div><input id="em" type="email" style="font-size:16px;padding:10px;width:80%">
+<script>
+var pop=document.getElementById("pop"),h="";for(var y=2010;y>=1930;y--)h+='<div class="opt">'+y+'</div>';pop.innerHTML=h;
+document.getElementById("by").addEventListener("click",function(){pop.classList.add("o")});
+pop.addEventListener("click",function(e){if(e.target.className==="opt"){document.getElementById("bv").textContent=e.target.textContent;pop.classList.remove("o")}});
+</script></body></html>

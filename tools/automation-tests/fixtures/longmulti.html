@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}.box{border:1px solid #888;padding:8px;min-height:40px;width:260px}.chip{background:#ddd;margin:2px;padding:2px 6px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:280px;max-height:260px;overflow:auto}.list div.o{padding:10px;border-bottom:1px solid #eee}</style></head><body>
+<label>Select State</label><div class=box id=bx role=combobox aria-haspopup=listbox>Select state(s)</div>
+<div class=list id=ls style="display:none;top:110px"><input id=srch placeholder="Search" style="width:90%;margin:4px"><div id=rows></div></div>
+<script>
+var S=["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri"],got=[];
+var marked=location.search.indexOf("mark=1")>=0;
+var ls=document.getElementById("ls"),rows=document.getElementById("rows"),bx=document.getElementById("bx");
+if(marked)rows.setAttribute("aria-multiselectable","true");
+S.forEach(function(n){var d=document.createElement("div");d.className="o";d.textContent=n;rows.appendChild(d)});
+bx.addEventListener("click",function(){ls.style.display="block"});
+rows.addEventListener("click",function(e){if(e.target.className!=="o")return;var v=e.target.textContent,i=got.indexOf(v);if(i<0)got.push(v);else got.splice(i,1);bx.innerHTML=got.map(function(x){return "<span class=chip>× "+x+"</span>"}).join("")||"Select state(s)"});
+</script></body></html>

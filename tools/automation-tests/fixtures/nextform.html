@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}button,.pill,input{font-size:16px;padding:12px;margin:8px 0;display:block;box-sizing:border-box}</style></head><body><div id=app><div>Birth date</div><button id=next type=button>Next</button></div>
+<script>
+document.getElementById("next").addEventListener("click",function(){history.pushState({},"","#s2");document.getElementById("app").innerHTML='<div>Sign up</div><div class=pill id=em role=button tabindex=0>Use email address</div><div class=pill id=ph role=button tabindex=0>Use phone number</div>'});
+document.addEventListener("click",function(e){if(e.target.id==="ph"){document.getElementById("app").innerHTML='<h3>Phone number</h3><input id=phone placeholder="Phone number" type=text><input id=sms placeholder="SMS code" type=text><button id=back type=button>Back</button>'}});
+</script></body></html>

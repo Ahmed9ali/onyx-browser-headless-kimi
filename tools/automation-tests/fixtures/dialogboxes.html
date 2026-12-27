@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}.t{display:block;width:100%;padding:14px;margin:10px 0}.ov{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center}.h{display:none}.box{background:#fff;padding:20px;width:280px}.act{display:flex;gap:10px;justify-content:flex-end}.act button{padding:10px 16px}.hint{background:#eef;padding:10px}</style>
+<button type="button" class="t" id="o1" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6"/></svg> Open Info Dialog</button><button type="button" class="t" id="o2" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6"/></svg> Open Confirm Dialog</button><button type="button" class="t" id="o3" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6"/></svg> Open Backdrop Dialog</button>
+<div id="root"></div><div style="height:1200px"></div>
+<script>
+// a React-like page: each dialog is mounted when it is asked for and removed when it is closed
+function open_(t, m, btns) {
+  var o = document.createElement("div"); o.className = "ov";
+  o.innerHTML = '<div class="box" role="dialog"><div class="m__x__head"><h3>' + t + '</h3></div><div class="m__x__msg">' + m + '</div>' +
+    (btns.length ? '<div class="m__x__act act">' + btns.map(function (b) { return '<button type="button" id="' + b[0] + '">' + b[1] + '</button>'; }).join("") + '</div>' : '<div class="hint">Click outside the white box to dismiss</div>') + '</div>';
+  o.onclick = function (e) { if (btns.length ? e.target.tagName === "BUTTON" : e.target === o) o.remove(); };
+  document.getElementById("root").appendChild(o);
+}
+function $(i) { return document.getElementById(i); }
+$("o1").onclick = function () { open_("Session Notice", "Your session will expire in 30 minutes. Please save your work.", [["got", "Got It"]]); };
+$("o2").onclick = function () { open_("Confirm Submission", "Submit this form response? This action cannot be reversed.", [["can", "Cancel"], ["con", "Confirm"]]); };
+$("o3").onclick = function () { setTimeout(function () { open_("Dismiss by Clicking Outside", "Click the dark backdrop around this dialog box to close it.", []); }, 60); };
+</script>

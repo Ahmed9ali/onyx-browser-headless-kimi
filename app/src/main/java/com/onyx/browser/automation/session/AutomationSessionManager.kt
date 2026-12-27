@@ -137,7 +137,7 @@ object AutomationSessionManager {
             Toast.makeText(context, "Stop the current visible automation or recording before starting a background session.", Toast.LENGTH_LONG).show()
             return null
         }
-        if (script.groupNames.isEmpty()) {
+        if (script.groupNames.isEmpty() && AutomationEngine.scriptNeedsData(script)) {
             Toast.makeText(context, "Script has no data assigned. Edit script first.", Toast.LENGTH_LONG).show()
             return null
         }

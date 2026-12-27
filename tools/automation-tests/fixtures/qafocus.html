@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}.list{list-style:none;margin:0;padding:0;border:1px solid #888;background:#fff;max-height:180px;overflow:auto}.list li{padding:12px}input{font-size:16px;padding:12px;width:300px}</style>
+<div style="height:500px"></div>
+<label for="city">City</label><div><input id="city" role="combobox" aria-expanded="false" autocomplete="off" placeholder="Search city"><div id="box"></div></div><p id="cout">No city selected</p>
+<ul><li>Select Fruit by Visible Text</li><li>Select Country by Value Attribute</li><li>Multi-Select Superheroes</li><li>Custom Dropdown Listbox</li><li>Searchable City Combobox</li></ul>
+<div style="height:900px"></div>
+<script>
+var C=[["Pune","MH"],["Mumbai","MH"],["Bengaluru","KA"],["Delhi","DL"],["Hyderabad","TS"]],city=document.getElementById("city"),box=document.getElementById("box");
+function close(){box.innerHTML="";city.setAttribute("aria-expanded","false")}
+function show(){var q=city.value.toLowerCase();close();var u=document.createElement("ul");u.className="list";u.setAttribute("role","listbox");C.filter(function(c){return c[0].toLowerCase().indexOf(q)>=0}).forEach(function(c){var li=document.createElement("li");li.setAttribute("role","option");li.innerHTML="<span>"+c[0]+"</span> <code>"+c[1]+"</code>";li.onmousedown=function(e){e.preventDefault()};li.onclick=function(){close();city.value=c[0];document.getElementById("cout").textContent="City selected: "+c[0]};u.appendChild(li)});box.appendChild(u);city.setAttribute("aria-expanded","true")}
+city.onfocus=show;city.oninput=show;city.onblur=close;
+</script>

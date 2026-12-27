@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px sans-serif;margin:20px}.sel{display:block;width:100%;border:1px solid #888;background:#fff;padding:12px;text-align:left;margin-bottom:12px}.w{position:relative}.w input{width:100%;box-sizing:border-box;font-size:16px;padding:14px}.fl{position:absolute;left:8px;right:8px;top:14px;color:#777;cursor:text}</style></head><body>
+<button type="button" class="sel" id="cc" aria-label="Select country code, currently set to American Samoa, AS, +1684"><span id="cct">American Samoa, AS, +1684</span></button>
+<div class="w"><label for="phone" style="position:absolute;left:-9999px">Enter your phone number *</label><input id="phone" type="tel" name="phone" autocomplete="tel"><div class="fl" id="fl" aria-hidden="true">Enter your phone number *</div></div>
+<script>
+var s=sessionStorage.getItem("cc");if(s){document.getElementById("cct").textContent=s}
+document.getElementById("cc").addEventListener("click",function(){location.href="nwcodes.html"});
+var i=document.getElementById("phone"),f=document.getElementById("fl");f.addEventListener("click",function(){i.focus()});i.addEventListener("input",function(){f.style.display=i.value?"none":""});
+</script></body></html>

@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}.dd{border:1px solid #888;padding:10px;display:inline-block}.list{position:absolute;z-index:10;background:#fff;border:1px solid #999;width:300px;max-height:300px;overflow:auto}.list div{padding:10px;border-bottom:1px solid #eee}input{font-size:16px;padding:8px}</style></head><body>
+<div id=box><span class=dd id=cc>+91</span> <input id=ph type=tel placeholder="Phone"></div>
+<script>
+var N=["India +91","Afghanistan +93","Albania +355","Algeria +213","Andorra +376","Angola +244","Argentina +54","Armenia +374","Australia +61","Austria +43","Azerbaijan +994","Bahamas +1242","Bahrain +973","Bangladesh +880","Belarus +375","Belgium +32","Belize +501","Benin +229","Bhutan +975","Bolivia +591"];
+function build(){var l=document.createElement("div");l.className="list";l.id="lst";l.style.top="60px";l.style.left="12px";N.forEach(function(n){var d=document.createElement("div");d.textContent=n;l.appendChild(d)});l.addEventListener("click",function(e){document.getElementById("cc").textContent=e.target.textContent.split(" ")[1];l.remove()});return l}
+document.getElementById("cc").addEventListener("click",function(){var l=build();document.body.appendChild(l);
+ // the page throws the container away and builds a new one (lazy flags / virtual list)
+ setTimeout(function(){var old=document.getElementById("lst");if(old){var n=build();old.replaceWith(n)}},500)});
+</script></body></html>

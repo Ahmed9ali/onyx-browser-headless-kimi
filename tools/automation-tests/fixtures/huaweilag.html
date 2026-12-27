@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{font:16px sans-serif;margin:0;background:#000;color:#fff}.hdr{padding:12px;display:flex;justify-content:space-between}
+.wheels{display:flex;position:relative;height:120px}.col{flex:1;height:120px;overflow:hidden;position:relative;touch-action:none}
+.inner{position:absolute;left:0;right:0;top:0}
+.hwid-ts-li{height:24px;line-height:24px;text-align:center;box-sizing:border-box}
+.hwid-ts-li.hwid-ts-active{color:#4af;border-top:1px solid #888;border-bottom:1px solid #888}
+</style></head><body>
+<div class=hdr><span>Date of birth</span><span id=hd></span></div>
+<div class=wheels><div class=col id=cd></div><div class=col id=cm></div><div class=col id=cy></div></div>
+<script>
+// A wheel like Huawei's: the chosen row carries "hwid-ts-active" (and its two lines) only once the list has SNAPPED on it.
+// A finger that is not real (script-made touch events) moves the picture and the date text but never lets the list snap.
+var model={d:20,m:12,y:2006},H=24,TOP=48;
+function pad(n){return (n<10?"0":"")+n}
+function hdr(){hd.textContent=pad(model.d)+"/"+pad(model.m)+"/"+model.y}
+function col(el,key,vals,kind){
+ var inner=document.createElement("div");inner.className="inner";el.appendChild(inner);
+ vals.forEach(function(v){var d=document.createElement("div");d.className="hwid-ts-li";d.setAttribute("data-kind",kind);d.setAttribute("data-value",v);d.setAttribute("role","progressbar");d.innerHTML="<span>"+v+"</span>";inner.appendChild(d)});
+ var off=0,y0=null,o0=0,tm=null,t0=0;function cur(){var m=getComputedStyle(inner).transform;if(!m||m==='none')return off;return parseFloat(m.split(',')[5])||0}
+ function idxAt(o){return Math.max(0,Math.min(vals.length-1,Math.round((TOP-o)/H)))}
+ function clear(){[].forEach.call(inner.children,function(c){c.classList.remove("hwid-ts-active")})}
+ function snap(){var i=idxAt(off);off=TOP-i*H;inner.style.transition="transform 1.1s ease-out";inner.style.transform="translateY("+off+"px)";model[key]=vals[i];hdr();clear();clearTimeout(tm);tm=setTimeout(function(){inner.children[i].classList.add("hwid-ts-active")},1100)}
+ el._snap=snap;snap();inner.style.transition="none";inner.children[idxAt(off)].classList.add("hwid-ts-active");
+ el.addEventListener("touchstart",function(e){inner.style.transition="none";y0=e.touches[0].clientY;t0=performance.now();off=cur();o0=off;clearTimeout(tm);inner.style.transform="translateY("+off+"px)";clear()},{passive:true});
+ el.addEventListener("touchmove",function(e){if(y0===null)return;off=o0+(e.touches[0].clientY-y0);inner.style.transform="translateY("+off+"px)"},{passive:true});
+ el.addEventListener("touchend",function(e){
+  if(y0===null)return;y0=null;
+  var dt=Math.max(60,performance.now()-t0),v=(off-o0)/dt;off+=Math.max(-2500,Math.min(2500,v*260));snap();
+ });
+}
+function range(a,b,step){var r=[];for(var v=a;step>0?v<=b:v>=b;v+=step)r.push(v);return r}
+col(cd,"d",range(1,31,1),"day");col(cm,"m",range(1,12,1),"month");col(cy,"y",range(2026,1900,-1),"year");hdr();
+</script></body></html>

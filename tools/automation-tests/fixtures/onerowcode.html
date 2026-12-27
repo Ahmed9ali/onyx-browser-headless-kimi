@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;padding:12px}input{font-size:16px;padding:12px;box-sizing:border-box}#cc{display:inline-block;padding:12px;border:1px solid #888;cursor:pointer}#pop{display:none;position:fixed;left:10px;top:120px;width:300px;background:#fff;border:1px solid #444;z-index:9}#pop.o{display:block}.r{padding:12px;cursor:pointer}</style></head><body>
+<div id="cc">+27</div> <input id="ph" type="tel" placeholder="Phone">
+<div id="pop"><input id="q" placeholder="Search country"><div class="r" id="za">South Africa +27</div></div>
+<script>document.getElementById("cc").addEventListener("click",function(){document.getElementById("pop").classList.add("o")});document.getElementById("za").addEventListener("click",function(){document.getElementById("cc").textContent="+27";document.getElementById("pop").classList.remove("o")});</script></body></html>

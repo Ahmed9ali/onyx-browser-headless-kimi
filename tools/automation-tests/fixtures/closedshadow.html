@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}</style></head><body><h3>Shadow DOM</h3>
+<div id="a"></div><div id="b"></div><div id="c"></div>
+<script>
+function card(host,mode,fields,nested){var r=host.attachShadow({mode:mode});r.innerHTML='<style>input{font-size:16px;padding:8px;display:block;margin:4px 0;width:90%}</style>'+fields.map(function(f){return '<label>Enter your '+f[1]+'</label><input id="'+f[0]+'" type="'+(f[2]||"text")+'">'}).join('')+(nested?'<div id="inner"></div>':'');return r}
+var r1=card(document.getElementById("a"),"open",[["fname","first name"]],true);
+var r2=card(r1.getElementById("inner"),"closed",[["lname","last name"]],true);
+card(r2.getElementById("inner"),"closed",[["email","email","email"]],false);
+</script></body></html>

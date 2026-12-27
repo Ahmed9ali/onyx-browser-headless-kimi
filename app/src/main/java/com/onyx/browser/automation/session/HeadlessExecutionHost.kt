@@ -19,6 +19,9 @@ import android.widget.FrameLayout
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.onyx.browser.automation.AutomationEngine
+import com.onyx.browser.web.bridge.ChallengeFrameGuard
+import com.onyx.browser.web.bridge.ShadowRootTracker
 
 /**
  * One hidden WebView for one background session.
@@ -69,12 +72,25 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             if (!userAgent.isNullOrBlank()) userAgentString = userAgent
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try { WebViewCompat.addDocumentStartJavaScript(wv, ChallengeFrameGuard.wrap(ShadowRootTracker.SCRIPT), setOf("*")) }
+            catch (e: Exception) { Log.w(TAG, "shadow root tracker not installed: ${e.message}") }
+        }
         wv.webViewClient = WebViewClient()
         wv.webChromeClient = object : WebChromeClient() {
             // no Activity is available for dialogs: answer them the way a person who dismisses them would
-            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean { result?.confirm(); return true }
-            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean { result?.cancel(); return true }
-            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean { result?.cancel(); return true }
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                if (!AutomationEngine.onPageDialog(view, "alert", message, null, result)) result?.confirm()
+                return true
+            }
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                if (!AutomationEngine.onPageDialog(view, "confirm", message, null, result)) result?.cancel()
+                return true
+            }
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+                if (!AutomationEngine.onPageDialog(view, "prompt", message, defaultValue, result)) result?.cancel()
+                return true
+            }
             override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
             override fun onShowFileChooser(webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean {
                 filePathCallback?.onReceiveValue(null); return true

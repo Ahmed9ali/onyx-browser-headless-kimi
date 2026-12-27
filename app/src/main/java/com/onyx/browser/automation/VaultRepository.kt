@@ -46,12 +46,12 @@ data class ActiveAutomationProfile(
         val (baseKey, ordinal) = VaultRepository.splitOrdinal(looksLike)
         if (ordinal > 1) {
             fields[baseKey + ordinal]?.let { if (it.isNotBlank()) return it }
-            lists[baseKey]?.getOrNull(ordinal - 1)?.let { if (it.isNotBlank()) return it }
-            // 2nd date of birth: day / month / year come out of the "dob2" value (or the 2nd plain "dob" value).
-            // They are NEVER taken from the first date: two dates of birth must differ.
+            // Dates: a 2nd / 3rd date box has its value in fields["dob2"] (its own pool, or the next "dob" entry taken by
+            // acquireMergedProfile). Nothing there means "dob" ran out of values: the caller then reuses the first one.
+            if (!baseKey.startsWith("dob")) lists[baseKey]?.getOrNull(ordinal - 1)?.let { if (it.isNotBlank()) return it }
             val part = when (baseKey) { "dobyear" -> 'y'; "dobmonth" -> 'm'; "dobday" -> 'd'; else -> null }
             if (part != null) {
-                val src = fields["dob$ordinal"] ?: lists["dob"]?.getOrNull(ordinal - 1)
+                val src = fields["dob$ordinal"] ?: return null
                 return datePartOfDob(src, part)
             }
             if (baseKey == "dob") return null
@@ -74,7 +74,8 @@ data class ActiveAutomationProfile(
 
         // 3. Fuzzy matching is unsafe for semantically distinct selectors such as
         // country vs country-code and DOB vs birth-year. Keep those exact-only.
-        val exactOnlyTypes = setOf("country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime")
+        val exactOnlyTypes = setOf("country", "countrycode", "dob", "dobyear", "dobmonth", "dobday",
+            "fathername", "mothername", "nationality", "idnumber", "passportnumber", "referralcode", "promocode")
         if (normalizedType !in exactOnlyTypes && ordinal <= 1) {
             val fuzzyMatch = fields.entries.firstOrNull {
                 it.value.isNotBlank() && it.key.isNotBlank() &&
@@ -109,7 +110,9 @@ data class ActiveAutomationProfile(
             "subject" -> fields["subject"] ?: fields["message"] ?: fields["text"]
             // Never substitute generic text for structured selectors. A country
             // name, dial code, and birth-year value must come from their own pool.
-            "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday", "date", "datetime" -> null
+            "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday" -> null
+            // another person's name, a code or a document number: never "some text"
+            "fathername", "mothername", "nationality", "idnumber", "passportnumber", "referralcode", "promocode" -> null
             "text" -> {
                 if (tag == "textarea") {
                     fields["message"] ?: fields["text"] ?: fields["subject"]
@@ -227,6 +230,20 @@ object VaultRepository {
         save()
     }
 
+    /** Puts [copies] more unused copies of the entry at [index] right after it ("+60" three times, a country four times). */
+    fun duplicateEntry(groupName: String, index: Int, copies: Int) {
+        val n = copies.coerceIn(0, 500)
+        if (n == 0) return
+        groups.value = groups.value.map { g ->
+            if (g.name != groupName || index !in g.entries.indices) return@map g
+            val src = g.entries[index]
+            val list = g.entries.toMutableList()
+            list.addAll(index + 1, List(n) { src.copy(used = false) })
+            g.copy(entries = list)
+        }
+        save()
+    }
+
     fun appendEntriesToGroup(groupName: String, rawText: String) {
         val group = getGroup(groupName)
         if (group == null) {
@@ -289,27 +306,6 @@ object VaultRepository {
         save()
     }
 
-    /**
-     * Puts [extraCopies] more unused copies of one entry right behind it (same field type and value), so a value such as "+60"
-     * or a country name is used by several runs in a row. The copies are ordinary entries: each run uses up one of them.
-     * Capped at 200 copies per call. Returns how many were added.
-     */
-    fun repeatEntry(groupName: String, index: Int, extraCopies: Int): Int {
-        val n = extraCopies.coerceIn(0, 200)
-        if (n == 0) return 0
-        var added = 0
-        groups.value = groups.value.map { g ->
-            if (g.name != groupName || index !in g.entries.indices) return@map g
-            val source = g.entries[index]
-            val updated = g.entries.toMutableList()
-            repeat(n) { updated.add(index + 1, VaultEntry(fieldType = source.fieldType, value = source.value, used = false)) }
-            added = n
-            g.copy(entries = updated)
-        }
-        if (added > 0) save()
-        return added
-    }
-
     fun deleteEntry(groupName: String, index: Int) {
         groups.value = groups.value.map { g ->
             if (g.name != groupName) return@map g
@@ -328,13 +324,13 @@ object VaultRepository {
         save()
     }
 
-    fun markProfileUsed(profile: ActiveAutomationProfile) {
+    fun markProfileUsed(profile: ActiveAutomationProfile, keepUnused: (String) -> Boolean = { false }) {
         if (profile.consumed.isEmpty()) return
         groups.value = groups.value.map { g ->
             val indices = profile.consumed[g.name] ?: return@map g
             val indexSet = indices.toSet()
             val updated = g.entries.mapIndexed { idx, entry -> 
-                if (idx in indexSet) entry.copy(used = true) else entry 
+                if (idx in indexSet && !keepUnused(splitOrdinal(effectiveType(entry, g.name)).first)) entry.copy(used = true) else entry 
             }
             g.copy(entries = updated)
         }
@@ -377,7 +373,15 @@ object VaultRepository {
             anyFound = true
 
             val byType = linkedMapOf<String, MutableList<Pair<Int, VaultEntry>>>()
-            for (pair in indexedUnused) {
+            // A group named like a field of the script ("referral code" for the "referralcode" box) holds THAT field's values, whatever
+            // type the single-value guesser gave each line when the group was made ("AB12CD" can look like text, a username, a code...).
+            val groupKey = slotKey(name)
+            val fieldKey = needs.keys.firstOrNull { it == groupKey } ?: similarKey(groupKey, needs.keys)
+            val groupIsField = fieldKey != null && fieldKey !in setOf("text", "email", "phone", "password", "dob", "choice") &&
+                indexedUnused.none { effectiveType(it.second, group.name) == fieldKey }
+            if (groupIsField) {
+                byType[fieldKey!!] = indexedUnused.toMutableList()
+            } else for (pair in indexedUnused) {
                 val key = effectiveType(pair.second, group.name)
                 byType.getOrPut(key) { mutableListOf() }.add(pair)
             }
@@ -418,6 +422,18 @@ object VaultRepository {
         }
 
         if (!anyFound) return null
+
+        // a 2nd / 3rd box with no dataset of its own takes the NEXT value of the plain pool: with dob, dob2, dob3 on a page and only a
+        // "dob3" dataset, dob2 gets the 2nd "dob" value; with only a "dob2" dataset, dob3 gets the 2nd one (ranks, not numbers)
+        // The same holds for every type ("phone3", "phone4" with one phone dataset: a different number for each box)
+        val unserved = needs.keys.filter { splitOrdinal(it).second > 1 && it !in poolsPresent }.groupBy { splitOrdinal(it).first }
+        for ((base, keys) in unserved) {
+            var rank = if (base in needs) 1 else 0
+            for (nk in keys.sortedBy { splitOrdinal(it).second }) {
+                chosenLists[base]?.getOrNull(rank)?.let { chosenFields[nk] = it }
+                rank++
+            }
+        }
 
         chosenFields["password"]?.let { pwd -> chosenFields["confirmpassword"] = pwd }
         chosenFields["email"]?.let { mail -> chosenFields["confirmemail"] = mail }
@@ -488,7 +504,7 @@ object VaultRepository {
     /** "dob2" -> ("dob", 2); a plain type is ordinal 1. ("password2" has always meant confirm-password.) */
     fun splitOrdinal(raw: String): Pair<String, Int> {
         val t = raw.trim().lowercase()
-        val m = Regex("^(.*[a-z_\\-\\s])([2-9])$").matchEntire(t) ?: return normalizeFieldKey(t) to 1
+        val m = ORDINAL_RX.matchEntire(t) ?: return normalizeFieldKey(t) to 1
         val base = normalizeFieldKey(m.groupValues[1])
         val ord = m.groupValues[2].toInt()
         if (base == "password" && ord == 2) return "confirmpassword" to 1
@@ -496,50 +512,83 @@ object VaultRepository {
     }
 
     /** Key of a data pool: the base type, plus the ordinal from the 2nd field of that type on ("dob", "dob2", "dob3"). */
+    /** A name typed with a slip ("refferalcode" for "referralcode"): the one key of [keys] within a letter or two of [a], else null. */
+    fun similarKey(a: String, keys: Collection<String>): String? {
+        if (a.length < 6) return null
+        val hits = keys.filter { k -> k.length >= 6 && k != a && editDistance(a, k) <= (if (a.length >= 10) 2 else 1) }
+        return hits.singleOrNull()
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
     fun slotKey(raw: String): String {
         val (b, o) = splitOrdinal(raw)
         return if (o > 1) b + o else b
     }
 
+    // v47: the regexes and the alias table are built ONCE. normalizeFieldKey / splitOrdinal run for every entry of every group (suggesting groups for a
+    // script, the run screen's "unused left"); compiling 4 regexes and building ~30 lists per call froze the app on groups of hundreds of entries.
+    private val DATE_THEN_HOUR = Regex("\\d{1,4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,4}[ T]+\\d{1,2}$")
+    private val NORM_TOKEN_RX = Regex("\\b(input|field|box|form|text|number)\\b")
+    private val NORM_DIGITS_RX = Regex("\\d+")
+    private val NORM_SEPS_RX = Regex("[_\\-\\s/\\\\.,&+|]+")
+    private val ORDINAL_RX = Regex("^(.*[a-z_\\-\\s])([2-9])$")
+    private val FIELD_ALIASES: HashMap<String, String> = HashMap<String, String>().also { m ->
+        listOf(
+        "emailmobile" to listOf("emailmobile", "emailormobile", "emailphone", "emailorphone", "mobileemail", "phoneemail", "mobileoremail", "phoneoremail", "emailandmobile", "emailmobilenumber", "emailphonenumber", "emailormobilenumber", "emailorphonenumber"),
+        "email" to listOf("email", "emailaddress", "mail", "usermail"),
+        "confirmemail" to listOf("confirmemail", "retypeemail", "repeatemail", "verifyemail"),
+        "confirmpassword" to listOf("confirmpassword", "retypepassword", "repeatpassword", "verifypassword", "password2", "pass2"),
+        "password" to listOf("password", "pwd", "pass", "passcode", "secret"),
+        "confirmphone" to listOf("confirmphone", "retypephone", "repeatphone"),
+        "phone" to listOf("phone", "phonenumber", "mobile", "mobilenumber", "tel", "telephone", "contact", "cell"),
+        "firstname" to listOf("firstname", "fname", "givenname", "forename"),
+        "lastname" to listOf("lastname", "lname", "surname", "familyname"),
+        "middlename" to listOf("middlename", "mname"),
+        "fullname" to listOf("fullname", "name", "yourname", "completename"),
+        "nickname" to listOf("nickname", "alias", "displayname"),
+        "fathername" to listOf("fathername", "fathersname", "father", "nameoffather"),
+        "mothername" to listOf("mothername", "mothersname", "mother", "nameofmother", "mothermaidenname"),
+        "referralcode" to listOf("referralcode", "referral", "refcode", "referrercode", "invitecode", "invitationcode"),
+        "promocode" to listOf("promocode", "coupon", "couponcode", "discountcode"),
+        "idnumber" to listOf("idnumber", "id", "idno", "nationalid", "nationalidnumber", "identitynumber", "idcard"),
+        "passportnumber" to listOf("passportnumber", "passport", "passportno"),
+        "nationality" to listOf("nationality", "citizenship"),
+        "username" to listOf("username", "userid", "user", "login", "handle"),
+        "message" to listOf("message", "yourmessage", "comments", "comment", "body", "description", "bio", "inquiry"),
+        "subject" to listOf("subject", "title", "topic", "reason"),
+        "dobyear" to listOf("birthyear", "yearofbirth", "dobyear", "bdayyear", "yearbirth"),
+        "dobmonth" to listOf("birthmonth", "monthofbirth", "dobmonth", "bdaymonth"),
+        "dobday" to listOf("dayofbirth", "dobday", "bdayday"),
+        "dob" to listOf("dob", "dateofbirth", "birthdate", "birthday", "bday", "date"),
+        "gender" to listOf("gender", "sex"),
+        "address" to listOf("address", "street", "streetaddress", "addr", "house"),
+        "city" to listOf("city", "town", "locality"),
+        "state" to listOf("state", "province", "region"),
+        "zip" to listOf("zip", "zipcode", "postal", "postalcode", "pincode", "pin"),
+        "country" to listOf("country", "nation"),
+        "countrycode" to listOf("countrycode", "countrycallingcode", "callingcode", "dialcode", "diallingcode", "isdcode", "phonecode"),
+        "company" to listOf("company", "companyname", "organization", "organisation", "organizationname", "organisationname", "business", "businessname", "employer", "firm"),
+        "website" to listOf("website", "web", "site", "url", "homepage", "weburl", "websiteurl", "companywebsite", "link"),
+        "jobtitle" to listOf("jobtitle", "designation", "position", "role"),
+        "otp" to listOf("otp", "code", "verificationcode"),
+        ).forEach { (canon, names) -> names.forEach { n -> if (!m.containsKey(n)) m[n] = canon } }
+    }
+
     fun normalizeFieldKey(raw: String): String {
         var clean = raw.trim().lowercase()
-        clean = clean.replace(Regex("\\b(input|field|box|form|text|number)\\b"), "")
-        clean = clean.replace(Regex("\\d+"), "")
-        clean = clean.replace(Regex("[_\\-\\s/\\\\.,&+|]+"), "")
-        
-        return when {
-            clean in listOf("emailmobile", "emailormobile", "emailphone", "emailorphone", "mobileemail", "phoneemail", "mobileoremail", "phoneoremail", "emailandmobile", "emailmobilenumber", "emailphonenumber", "emailormobilenumber", "emailorphonenumber") -> "emailmobile"
-            clean in listOf("email", "emailaddress", "mail", "usermail") -> "email"
-            clean in listOf("confirmemail", "retypeemail", "repeatemail", "verifyemail") -> "confirmemail"
-            clean in listOf("confirmpassword", "retypepassword", "repeatpassword", "verifypassword", "password2", "pass2") -> "confirmpassword"
-            clean in listOf("password", "pwd", "pass", "passcode", "secret") -> "password"
-            clean in listOf("confirmphone", "retypephone", "repeatphone") -> "confirmphone"
-            clean in listOf("phone", "phonenumber", "mobile", "mobilenumber", "tel", "telephone", "contact", "cell") -> "phone"
-            clean in listOf("firstname", "fname", "givenname", "forename") -> "firstname"
-            clean in listOf("lastname", "lname", "surname", "familyname") -> "lastname"
-            clean in listOf("middlename", "mname") -> "middlename"
-            clean in listOf("fullname", "name", "yourname", "completename") -> "fullname"
-            clean in listOf("nickname", "alias", "displayname") -> "nickname"
-            clean in listOf("username", "userid", "user", "login", "handle") -> "username"
-            clean in listOf("message", "yourmessage", "comments", "comment", "body", "description", "bio", "inquiry") -> "message"
-            clean in listOf("subject", "title", "topic", "reason") -> "subject"
-            clean in listOf("birthyear", "yearofbirth", "dobyear", "bdayyear", "yearbirth") -> "dobyear"
-            clean in listOf("birthmonth", "monthofbirth", "dobmonth", "bdaymonth") -> "dobmonth"
-            clean in listOf("dayofbirth", "dobday", "bdayday") -> "dobday"
-            clean in listOf("dob", "dateofbirth", "birthdate", "birthday", "bday", "date") -> "dob"
-            clean in listOf("gender", "sex") -> "gender"
-            clean in listOf("address", "street", "streetaddress", "addr", "house") -> "address"
-            clean in listOf("city", "town", "locality") -> "city"
-            clean in listOf("state", "province", "region") -> "state"
-            clean in listOf("zip", "zipcode", "postal", "postalcode", "pincode", "pin") -> "zip"
-            clean in listOf("country", "nation") -> "country"
-            clean in listOf("countrycode", "countrycallingcode", "callingcode", "dialcode", "diallingcode", "isdcode", "phonecode") -> "countrycode"
-            clean in listOf("company", "companyname", "organization", "organisation", "organizationname", "organisationname", "business", "businessname", "employer", "firm") -> "company"
-            clean in listOf("website", "web", "site", "url", "homepage", "weburl", "websiteurl", "companywebsite", "link") -> "website"
-            clean in listOf("jobtitle", "designation", "position", "role") -> "jobtitle"
-            clean in listOf("otp", "code", "verificationcode") -> "otp"
-            else -> clean.ifBlank { "text" }
-        }
+        clean = NORM_TOKEN_RX.replace(clean, "")
+        clean = NORM_DIGITS_RX.replace(clean, "")
+        clean = NORM_SEPS_RX.replace(clean, "")
+        return FIELD_ALIASES[clean] ?: clean.ifBlank { "text" }
     }
 
     private fun parseEntries(rawText: String, groupHint: String = ""): List<VaultEntry> {
@@ -549,7 +598,8 @@ object VaultRepository {
 
         rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
             val colonParts = line.split(":", limit = 2)
-            if (colonParts.size == 2 && colonParts[0].trim().length in 2..25 && !colonParts[0].contains("@")) {
+            if (colonParts.size == 2 && colonParts[0].trim().length in 2..25 && !colonParts[0].contains("@") &&
+                !DATE_THEN_HOUR.containsMatchIn(colonParts[0])) {   // "15/06/1995 14:30" is one value, not "key: value"
                 val key = slotKey(colonParts[0])
                 val value = colonParts[1].trim()
                 if (value.isNotEmpty()) {

@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:12px}input,button{font-size:16px;padding:8px;box-sizing:border-box}
+.c{position:relative;width:260px;margin:10px 0}.ctl{border:1px solid #888;padding:8px;display:flex}.menu{position:absolute;top:100%;width:100%;background:#fff;border:1px solid #888;z-index:20;margin-top:4px}.menu div.o{padding:10px}.ad{position:fixed;right:0;bottom:60px;width:90px;background:#eee;z-index:5}.ad a{display:block;padding:6px}</style></head><body>
+<label>Name</label><input id=nm placeholder="Name">
+<div class=ad><a>Ad one</a><a>Ad two</a><a>Ad three</a><a>Ad four</a><a>Ad five</a></div>
+<div id=cs class="css-2b097c-container c"><div class="css-yk16xz-control ctl" id=state><div class="css-1uccc91-singleValue" id=sv>Select State</div><div class="css-1g6gooi"><input id=si style="opacity:0;width:2px" aria-autocomplete=list></div></div></div>
+<div id=cc class="css-2b097c-container c" style="margin-top:130px"><div class="css-yk16xz-control ctl" id=city><div class="css-1uccc91-singleValue" id=cv>Select City</div><div class="css-1g6gooi"><input id=ci style="opacity:0;width:2px" aria-autocomplete=list></div></div></div>
+<button id=submit type=button style="margin-top:140px">Submit</button>
+<script>
+function wire(root,ctl,val,opts){var menu=null;
+ ctl.addEventListener("mousedown",function(){ if(menu){menu.remove();menu=null;return}
+  menu=document.createElement("div");menu.className="css-26l3qy-menu menu";var l=document.createElement("div");l.className="css-11unzgr";
+  opts.forEach(function(t,i){var o=document.createElement("div");o.className=i===0?"css-9gakcf-option o":"css-yt9ioa-option o";o.id="react-select-3-option-"+i;o.textContent=t;
+   o.addEventListener("click",function(){val.textContent=t;menu.remove();menu=null});l.appendChild(o)});menu.appendChild(l);root.appendChild(menu)})}
+wire(document.getElementById("cs"),document.getElementById("state"),document.getElementById("sv"),["NCR","Uttar Pradesh","Haryana","Rajasthan"]);
+wire(document.getElementById("cc"),document.getElementById("city"),document.getElementById("cv"),["Karnal","Panipat"]);
+</script></body></html>

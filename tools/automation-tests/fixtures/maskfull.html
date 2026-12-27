@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<input id="p" type="tel" placeholder="+27 XX-XXX-XXXX" style="font-size:16px;padding:12px">
+<script>var p=document.getElementById("p");p.addEventListener("input",function(){var d=p.value.replace(/^\s*\+27/,"").replace(/\D/g,"").slice(0,9);var v=d?"+27 "+[d.slice(0,2),d.slice(2,5),d.slice(5)].filter(Boolean).join("-"):"";if(p.value!==v)p.value=v;if(location.search&&d)p.removeAttribute("placeholder")});</script>
