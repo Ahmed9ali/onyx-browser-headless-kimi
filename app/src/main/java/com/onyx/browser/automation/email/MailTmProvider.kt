@@ -231,7 +231,7 @@ class MailTmProvider : TemporaryEmailProvider {
             }
         }
 
-        private fun checkInboxBudget() {
+        internal fun checkInboxBudget() {
             synchronized(budgetLock) {
                 val cutoff = System.currentTimeMillis() - 3_600_000L
                 while (inboxTimes.isNotEmpty() && inboxTimes.first() < cutoff) inboxTimes.removeFirst()
@@ -244,7 +244,7 @@ class MailTmProvider : TemporaryEmailProvider {
             }
         }
 
-        private fun recordInbox() {
+        internal fun recordInbox() {
             synchronized(budgetLock) { inboxTimes.addLast(System.currentTimeMillis()) }
         }
     }

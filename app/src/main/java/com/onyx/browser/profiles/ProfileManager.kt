@@ -48,6 +48,7 @@ object ProfileManager {
         _profiles.value = try {
             val a = JSONArray(p.getString(KEY_LIST, "[]"))
             (0 until a.length()).map { BrowserProfile.fromJson(a.getJSONObject(it)) }
+                .map { if (it.automatic) it.copy(fingerprint = null) else it }
         } catch (e: Exception) {
             Log.e(TAG, "profile list unreadable", e)
             emptyList()
@@ -122,7 +123,7 @@ object ProfileManager {
     var newTabMode: String
         get() {
             val v = prefs?.getString(KEY_ACTIVE, null)
-            return if (v == MODE_SHARED || get(v) != null) v!! else MODE_PER_TAB
+            return if (v == MODE_SHARED || get(v)?.automatic == false) v!! else MODE_PER_TAB
         }
         set(value) { prefs?.edit()?.putString(KEY_ACTIVE, value)?.apply() }
 
@@ -132,16 +133,23 @@ object ProfileManager {
             !supported -> null
             parentId != null -> profileForTab(parentId)?.id
             newTabMode == MODE_SHARED -> null
-            newTabMode == MODE_PER_TAB -> create("Tab session ${_profiles.value.count { it.automatic } + 1}", spoof = true, automatic = true).id
+            newTabMode == MODE_PER_TAB -> create("Tab session", spoof = false, automatic = true).id
             else -> newTabMode
         }
         if (id != null) prefs?.edit()?.putString(KEY_TAB + tabId, id)?.apply()
     }
 
+    /** Take this before reading the saved tabs, so a tab opened meanwhile cannot lose its new session. */
+    fun automaticIds(): Set<String> = _profiles.value.filter { it.automatic }.map { it.id }.toSet()
+
     /** Erases tab sessions whose tab no longer exists. [liveTabIds] must hold every saved and archived tab. */
-    fun deleteUnusedTabSessions(liveTabIds: Set<String>) {
+    fun deleteUnusedTabSessions(liveTabIds: Set<String>, candidates: Set<String>) {
         val used = liveTabIds.mapNotNull { profileForTab(it)?.id }.toSet()
-        _profiles.value.filter { it.automatic && it.id !in used }.forEach { delete(it.id) }
+        (candidates - used).forEach { delete(it) }
+    }
+
+    fun setUserAgent(id: String, userAgent: String) {
+        save(_profiles.value.map { if (it.id == id) it.copy(userAgent = userAgent) else it })
     }
 
     fun profileForTab(tabId: String): BrowserProfile? = get(prefs?.getString(KEY_TAB + tabId, null))

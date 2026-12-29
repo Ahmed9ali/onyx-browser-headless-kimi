@@ -842,16 +842,6 @@ fun BrowserFloatingMenuLayout(
                                 )
                             }
 
-                            val profilesContext = androidx.compose.ui.platform.LocalContext.current
-                            PopupMenuRow(
-                                iconRes = R.drawable.ic_settings,
-                                title = "Profiles",
-                                iconTint = iconTint,
-                                labelColor = labelColor,
-                                testTag = "menu_profiles",
-                                onClick = { profilesContext.startActivity(Intent(profilesContext, com.onyx.browser.profiles.ProfilesActivity::class.java)) }
-                            )
-
                             PopupMenuRow(
                                 iconRes = R.drawable.ic_settings,
                                 title = stringResource(R.string.settings),

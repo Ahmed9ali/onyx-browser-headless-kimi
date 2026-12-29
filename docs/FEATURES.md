@@ -194,3 +194,14 @@ Single source of truth for Onyx Browser capabilities and status.
 - A second e-mail / phone box right after the first is "Confirm" only when it says so or repeats the same placeholder and label.
 - Many more field types (number, time, age, card, bank, work, education, social accounts and more), detected from the box's own words and listed in "Pick a type". Typing in the name box filters that list. They are filled only from data of their own name; a time with no data is made up.
 - Page waiting: up to 45 s for a page that is not ready and 25 s for real work (requests, changes); a "loading" element with nothing happening for 5 s is ignored. A replay step looks for its element for 15 s, or up to 25 s while the page is still busy.
+
+### Round 16 notes (recorder v54)
+
+- A "date and time" step takes its date from the date-of-birth data and its time from the time data; the time data is ticked automatically. With no time data a time is made up.
+- Setup Run re-checks the script when data is added while it is open.
+- A frame is named by host and path, so a page inside a page of the same site keeps its own fields. An e-mail box in another frame is not a "Confirm" box. Old scripts (host only) still run.
+- "Next", "Continue", "Submit" and the like never open a list session unless they say they have a popup.
+- A box asking for the full name, or first and last name together, is Full Name.
+- Text typed into a page's prompt popup is stored on the tap that opened the popup.
+- Selects that share an id, and a multi-choice drop-down inside a "multi-select" wrapper, are found correctly.
+- After a tap the run moves on once nothing is loading or changing; a page that loads shortly after a tap counts as the tap's doing and is not tapped again.

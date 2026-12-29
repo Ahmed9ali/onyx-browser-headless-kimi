@@ -459,6 +459,7 @@ private fun HudRunSetupPanel() {
             }
             // which dataset is missing, and for which steps (groups are read here so a dataset made just now drops off the list)
             val allGroups = VaultRepository.groups.value
+            LaunchedEffect(allGroups) { AutomationEngine.refreshRunSetup() }
             val missingData = remember(script, selectedGroups, selectedDefaultGroup, allGroups) {
                 DataGroupSuggester.missing(script.steps, allGroups.filter { it.name in selectedGroups || it.name == selectedDefaultGroup })
             }

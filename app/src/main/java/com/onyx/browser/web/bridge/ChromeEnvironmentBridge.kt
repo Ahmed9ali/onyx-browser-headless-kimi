@@ -48,6 +48,17 @@ object ChromeEnvironmentBridge {
                     window.__onyx_chrome_env_installed = true;
                 }
 
+                // Android WebView has no Web Speech synthesis; sites that assume it throw. An engine with no voices keeps them working.
+                if (!('speechSynthesis' in window)) {
+                    try {
+                        var speech = new EventTarget();
+                        speech.speaking = false; speech.pending = false; speech.paused = false; speech.onvoiceschanged = null;
+                        speech.getVoices = function() { return []; };
+                        speech.speak = function() {}; speech.cancel = function() {}; speech.pause = function() {}; speech.resume = function() {};
+                        window.speechSynthesis = speech;
+                        window.SpeechSynthesisUtterance = function(text) { this.text = text === undefined ? '' : String(text); };
+                    } catch (_) {}
+                }
                 function makeNative(fn, name) {
                     try {
                         fn.toString = function() { return 'function ' + name + '() { [native code] }'; };
@@ -310,24 +321,6 @@ object ChromeEnvironmentBridge {
                     var profileFp = __ONYX_PROFILE_FP__;
 
                     // ── 9. Language Fingerprint Protection (Document-Start) ─────────────
-                    try {
-                        var protectLang = true;
-                        if (window.OnyxShieldBridge && typeof window.OnyxShieldBridge.isFingerprintLangActive === 'function') {
-                            protectLang = window.OnyxShieldBridge.isFingerprintLangActive(host);
-                        }
-                        if (profileFp) protectLang = true;
-                        if (protectLang) {
-                            Object.defineProperty(navigator, 'language', {
-                                get: makeNative(function() { return profileFp ? profileFp.languages[0] : 'en-US'; }, 'get language'),
-                                configurable: true
-                            });
-                            Object.defineProperty(navigator, 'languages', {
-                                get: makeNative(function() { return profileFp ? profileFp.languages.slice() : ['en-US', 'en']; }, 'get languages'),
-                                configurable: true
-                            });
-                        }
-                    } catch (_) {}
-
                     // ── 10. Brave-Style Session Fingerprint Farbling (Canvas, WebGL, Audio, Plugins, Hardware) ──
                     try {
                         var protectFp = true;
@@ -376,46 +369,6 @@ object ChromeEnvironmentBridge {
                             }
 
                             // 10b. Plugins Farbling (Brave standard plugin farbling)
-                            try {
-                                var suffix = (fpSeed & 0xFFFF).toString(16);
-                                var mimeEntry = {
-                                    type: 'application/pdf',
-                                    suffixes: 'pdf',
-                                    description: 'Portable Document Format'
-                                };
-                                var p0 = {
-                                    0: mimeEntry,
-                                    name: 'PDF Viewer',
-                                    description: 'Portable Document Format',
-                                    filename: 'internal-pdf-viewer-' + suffix,
-                                    length: 1,
-                                    item: makeNative(function(idx) { return idx === 0 ? mimeEntry : null; }, 'item'),
-                                    namedItem: makeNative(function(name) { return name === 'application/pdf' ? mimeEntry : null; }, 'namedItem')
-                                };
-                                var p1 = {
-                                    0: mimeEntry,
-                                    name: 'Chrome PDF Viewer',
-                                    description: 'Portable Document Format',
-                                    filename: 'internal-chrome-pdf-' + suffix,
-                                    length: 1,
-                                    item: makeNative(function(idx) { return idx === 0 ? mimeEntry : null; }, 'item'),
-                                    namedItem: makeNative(function(name) { return name === 'application/pdf' ? mimeEntry : null; }, 'namedItem')
-                                };
-                                var fakePlugins = [p0, p1];
-                                fakePlugins.item = makeNative(function(idx) { return this[idx] || null; }, 'item');
-                                fakePlugins.namedItem = makeNative(function(name) {
-                                    for (var i = 0; i < this.length; i++) {
-                                        if (this[i].name === name) return this[i];
-                                    }
-                                    return null;
-                                }, 'namedItem');
-                                fakePlugins.refresh = makeNative(function() {}, 'refresh');
-                                Object.defineProperty(navigator, 'plugins', {
-                                    get: makeNative(function() { return fakePlugins; }, 'get plugins'),
-                                    configurable: true
-                                });
-                            } catch (_) {}
-
                             // 10c. Canvas 2D & WebGL Pixel Farbling (getImageData, toDataURL, toBlob, readPixels)
                             var origGetImageData = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype.getImageData;
                             var origPutImageData = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype.putImageData;

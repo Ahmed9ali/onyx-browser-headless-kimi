@@ -13,7 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import com.onyx.browser.data.preferences.BrowserPreferences
+import com.onyx.browser.web.UserAgentManager
+import com.onyx.browser.web.UserAgentTemplate
 
 class ProfilesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,15 +31,17 @@ class ProfilesActivity : ComponentActivity() {
 
 @Composable
 private fun ProfilesScreen(onClose: () -> Unit) {
-    val profiles by ProfileManager.profiles.collectAsState()
+    val allProfiles by ProfileManager.profiles.collectAsState()
+    val profiles = allProfiles.filter { !it.automatic }
     var mode by remember { mutableStateOf(ProfileManager.newTabMode) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
+    val preferences = remember { BrowserPreferences.getInstance(context) }
+    var browserUaKey by remember { mutableStateOf(preferences.userAgentSpoofTemplate) }
     fun choose(value: String) { ProfileManager.newTabMode = value; mode = value }
     val current = ProfileManager.foregroundTabId?.let { ProfileManager.profileForTab(it) }
     var name by remember { mutableStateOf("") }
     var userAgent by remember { mutableStateOf("") }
-    var spoof by remember { mutableStateOf(true) }
+    var spoof by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<BrowserProfile?>(null) }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -49,13 +53,15 @@ private fun ProfilesScreen(onClose: () -> Unit) {
             Text("Your Android System WebView does not support separate profiles. Update it from the Play Store.")
             return@Column
         }
-        Text("The tab you came from uses: ${current?.name ?: "the normal browser"}")
+        Text("The tab you came from uses: ${when { current == null -> "the normal browser"; current.automatic -> "its own private session"; else -> current.name }}")
         Text("This setting applies to tabs you open from now on. Links opened from a tab stay in that tab's session.")
         Spacer(Modifier.height(12.dp))
+        UserAgentMenu("Browser User-Agent", browserUaKey) { preferences.userAgentSpoofTemplate = it.key; browserUaKey = it.key }
         ChoiceRow("Separate session for every new tab", "Each new tab starts signed out", mode == ProfileManager.MODE_PER_TAB) { choose(ProfileManager.MODE_PER_TAB) }
         ChoiceRow("Normal browser", "New tabs share one login", mode == ProfileManager.MODE_SHARED) { choose(ProfileManager.MODE_SHARED) }
         profiles.forEach { p ->
             ChoiceRow(p.name, p.fingerprint?.let { "${it.gpuRenderer}, ${it.cores} cores, ${it.memory} GB" }, mode == p.id) { choose(p.id) }
+            UserAgentMenu("User-Agent", keyOf(p.userAgent)) { ProfileManager.setUserAgent(p.id, valueOf(it)) }
             Row {
                 TextButton(onClick = { ProfileManager.clearData(p.id) }) { Text("Clear cookies and data") }
                 TextButton(onClick = { deleting = p }) { Text("Delete") }
@@ -63,19 +69,12 @@ private fun ProfilesScreen(onClose: () -> Unit) {
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         OutlinedTextField(name, { name = it }, label = { Text("New profile name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(userAgent, { userAgent = it }, label = { Text("User-Agent (empty = browser default)") }, modifier = Modifier.fillMaxWidth())
+        UserAgentMenu("User-Agent", keyOf(userAgent)) { userAgent = valueOf(it) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Give it its own fingerprint", Modifier.weight(1f))
+            Text("Made-up device fingerprint (some sites flag this)", Modifier.weight(1f))
             Switch(spoof, { spoof = it })
         }
         Button(onClick = { ProfileManager.create(name, spoof, userAgent); name = ""; userAgent = "" }) { Text("Create profile") }
-        TextButton(onClick = {
-            scope.launch {
-                val dao = com.onyx.browser.data.local.AppDatabase.getInstance(context.applicationContext).tabDao()
-                val ids = (dao.getAllNormalTabs() + dao.getArchivedNormalTabs()).map { it.id }.toSet()
-                ProfileManager.deleteUnusedTabSessions(ids)
-            }
-        }) { Text("Erase sessions of closed tabs") }
     }
 
     deleting?.let { p ->
@@ -102,13 +101,22 @@ private fun ChoiceRow(title: String, detail: String?, selected: Boolean, onClick
     }
 }
 
-/** Which identity a background run uses; null = a throw-away profile that is erased afterwards. */
+/** A collapsed list of the built-in User-Agents, so nothing has to be typed. */
 @Composable
-fun SessionProfilePicker(selected: String?, onSelect: (String?) -> Unit) {
-    val profiles by ProfileManager.profiles.collectAsState()
+private fun UserAgentMenu(label: String, selectedKey: String, onSelect: (UserAgentTemplate) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val templates = remember { UserAgentManager.getTemplates().filter { !it.isCustom } }
+    val current = templates.firstOrNull { it.key == selectedKey }?.title ?: "Custom"
     Column {
-        Text("Background run profile", style = MaterialTheme.typography.labelMedium)
-        ChoiceRow("Temporary (erased after the run)", null, selected == null) { onSelect(null) }
-        profiles.forEach { p -> ChoiceRow(p.name, null, selected == p.id) { onSelect(p.id) } }
+        TextButton(onClick = { open = !open }) { Text("$label: $current " + if (open) "\u25B4" else "\u25BE") }
+        if (open) templates.forEach { t -> ChoiceRow(t.title, t.category, t.key == selectedKey) { open = false; onSelect(t) } }
     }
 }
+
+/** A profile stores the User-Agent text; empty means the browser's own setting. */
+private fun keyOf(userAgent: String): String =
+    if (userAgent.isBlank()) UserAgentManager.KEY_DEFAULT
+    else UserAgentManager.getTemplates().firstOrNull { it.userAgentString == userAgent }?.key ?: UserAgentManager.KEY_CUSTOM
+
+private fun valueOf(template: UserAgentTemplate): String =
+    if (template.key == UserAgentManager.KEY_DEFAULT) "" else template.userAgentString

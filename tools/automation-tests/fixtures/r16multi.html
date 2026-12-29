@@ -1,0 +1,14 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>.panel{position:absolute;background:#fff;border:1px solid #999;z-index:9;width:220px}.panel div[role=option]{padding:10px}[hidden]{display:none}.multi-select-module__ep__wrap{padding:8px}</style>
+<h3>S01</h3><select id="ms-native-select" data-testid="ms-native-select" size="4"><option>Playwright</option><option>Cypress</option><option>Selenium</option><option>WebdriverIO</option></select>
+<h3>S02</h3><select id="ms-native-select" data-testid="ms-native-select" size="4" multiple><option>Playwright</option><option>Cypress</option><option>Selenium</option><option>WebdriverIO</option></select>
+<div class="multi-select-module__ep__wrap" id="w4"><h3>S04 Custom Checkbox Multi-Select</h3><p>Pick any frameworks from the list below. Selected values are shown under it.</p>
+<div class="flex flex-col gap-3"><button id="ms-custom-trigger" type="button">Select frameworks ▾</button><div class="panel" hidden></div><p class="sel">No options checked</p></div></div>
+<div style="height:900px"></div>
+<script>
+document.querySelectorAll(".flex").forEach(box=>{const b=box.querySelector("button"),p=box.querySelector(".panel"),picked=new Set();
+ ["React","Vue.js","Angular","Svelte"].forEach(n=>{const d=document.createElement("div");d.setAttribute("role","option");d.setAttribute("aria-selected","false");d.innerHTML='<input type="checkbox" tabindex="-1"> '+n;
+  d.addEventListener("click",()=>{picked.has(n)?picked.delete(n):picked.add(n);d.querySelector("input").checked=picked.has(n);d.setAttribute("aria-selected",picked.has(n));b.textContent=picked.size?picked.size+" selected ▾":"Select frameworks ▾";box.querySelector(".sel").textContent=[...picked].join(", ")});p.appendChild(d)});
+ b.addEventListener("click",()=>p.hidden=!p.hidden);
+ document.addEventListener("click",e=>{if(!box.contains(e.target))p.hidden=true});});
+</script>

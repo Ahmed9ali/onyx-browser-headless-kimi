@@ -15,9 +15,16 @@ object DataGroupSuggester {
             if (base.endsWith("checkbox") || base == "choice" || base == "otp" || base.isBlank()) continue
             val b = if (base == "dobyear" || base == "dobmonth" || base == "dobday") "dob" else base
             out.add(if (ord > 1) b + ord else b)
+            // a "date and time" box takes its date from the dob data and its time from the time data, when there is some
+            if (wantsTime(st)) out.add("time")
         }
         return out.toList()
     }
+
+    /** A date box that also takes a time of day ("Date and time"). */
+    fun wantsTime(step: RecordedStep): Boolean = step.kind == StepKind.Field && step.customValue.isBlank() &&
+        VaultRepository.splitOrdinal(step.fieldType).first == "dob" &&
+        (step.domType.equals("datetime-local", true) || Regex("hh\\s*:\\s*mm", RegexOption.IGNORE_CASE).containsMatchIn(step.placeholder))
 
     /** Does [group] hold the values of pool [key]? The name decides first ("referral code" = referralcode, "emails" = email), then the entries. */
     fun matches(group: VaultGroup, key: String): Boolean {

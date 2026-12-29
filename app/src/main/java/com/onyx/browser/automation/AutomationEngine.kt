@@ -2,7 +2,7 @@ package com.onyx.browser.automation
 
 import kotlinx.coroutines.CancellationException
 import com.onyx.browser.automation.email.EmailVerificationHandler
-import com.onyx.browser.automation.email.MailTmProvider
+import com.onyx.browser.automation.email.FallbackEmailProvider
 import com.onyx.browser.automation.email.OtpResult
 import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import android.content.Context
@@ -452,6 +452,20 @@ open class AutomationEngineInstance {
         }
     }
 
+    /** The data was changed while Setup Run is open (a missing dataset was just made): tick what the script needs now. */
+    suspend fun refreshRunSetup() {
+        if (hudMode != HudMode.RunSetup || hudChoosingData) return
+        val shown = hudSelectedScript ?: return
+        if (!scriptNeedsData(shown)) return
+        val before = hudSelectedGroups
+        val current = if (before == shown.groupNames) shown else shown.copy(groupNames = before)
+        val s = withContext(Dispatchers.Default) { suggestGroupsFor(current, null) }
+        if (s === current || hudSelectedScript?.id != shown.id || hudSelectedGroups != before) return
+        AutomationScriptRepository.saveScript(s)
+        hudSelectedScript = s
+        hudSelectedGroups = s.groupNames
+    }
+
     fun updateRunGroups(groups: List<String>) { hudSelectedGroups = groups }
     fun updateRunDefaultGroup(group: String) { hudSelectedDefaultGroup = group }
     fun updateRunRepeat(count: Int) { hudRunRepeatCount = count.coerceIn(1, 999) }
@@ -715,6 +729,15 @@ open class AutomationEngineInstance {
         if (VaultRepository.splitOrdinal(looksLike).first.startsWith("dob")) return runDob(VaultRepository.splitOrdinal(looksLike).second)
         if (VaultRepository.splitOrdinal(looksLike).first == "time") return "%02d:%02d".format(java.util.Locale.US, Random.nextInt(9, 19), Random.nextInt(0, 12) * 5)
         return ""
+    }
+
+    /** Adds the time from the "time" data to a date, for a "date and time" box. No time data: the page script picks one. */
+    private fun withTime(date: String, slot: String, recurring: ActiveAutomationProfile, default: ActiveAutomationProfile?): String {
+        if (slot.isBlank() || date.isBlank() || Regex("\\d{1,2}:\\d{2}").containsMatchIn(date)) return date
+        val time = listOf(slot, "time").asSequence()
+            .mapNotNull { key -> recurring.resolveForField(key) ?: default?.resolveForField(key) }
+            .firstOrNull { it.isNotBlank() } ?: return date
+        return "$date ${time.trim()}"
     }
 
     private val RANGE_DATE_WORDS = Regex("\\b(start|end|from|to|check[\\s-]?in|check[\\s-]?out|arrival|departure|begin|finish|until|since|issue|expiry|expiration)\\b", RegexOption.IGNORE_CASE)
@@ -1176,6 +1199,7 @@ open class AutomationEngineInstance {
             val needs = mutableMapOf<String, Int>()
             val slotOf = Array(script.steps.size) { "" }
             val seenOfType = mutableMapOf<String, Int>()
+            val timeSlotOf = Array(script.steps.size) { "" }   // the time half of a "date and time" box: "time", "time2"...
             for ((i, st) in script.steps.withIndex()) {
                 if (st.kind != StepKind.Field || st.customValue.isNotBlank()) continue
                 val (base, explicit) = VaultRepository.splitOrdinal(st.fieldType)
@@ -1187,6 +1211,12 @@ open class AutomationEngineInstance {
                 // day / month / year selects of one date all draw from ONE entry of the "dob" (2nd date: "dob2") pool
                 val pool = if (base == "dobyear" || base == "dobmonth" || base == "dobday") "dob" + (if (ord > 1) ord.toString() else "") else slot
                 if (!CONFIRM_OF.containsKey(base) && !(script.tempEmail && (base == "otp" || base.startsWith("email")))) needs[pool] = 1   // a confirm box repeats its e-mail / phone / password: no data of its own
+                if (DataGroupSuggester.wantsTime(st)) {
+                    val t = (seenOfType["time"] ?: 0) + 1
+                    seenOfType["time"] = t
+                    timeSlotOf[i] = if (t > 1) "time$t" else "time"
+                    needs[timeSlotOf[i]] = 1
+                }
             }
             // a script with nothing to type from a dataset (only choices / clicks) runs with an empty profile
             val firstProfile = if (rp != null) rp.activeProfile
@@ -1258,7 +1288,10 @@ open class AutomationEngineInstance {
                         waitForPageReady(webView)
                         ensureExecutor(webView)
                         markDoc(webView)
-                        if (stepIdx > segmentStart && reloadRecoveries < 3) {
+                        // a page that changes shortly after a click was changed BY the click (a slow redirect): carry on, never click again
+                        val byClick = stepIdx > 0 && script.steps[stepIdx - 1].kind == StepKind.ClickNext && System.currentTimeMillis() - lastClickAt < 8_000L
+                        if (byClick) segmentStart = stepIdx
+                        if (!byClick && stepIdx > segmentStart && reloadRecoveries < 3) {
                             reloadRecoveries++
                             Log.w(TAG, "Page reloaded mid-run: redoing steps ${segmentStart + 1}..$stepIdx (attempt $reloadRecoveries)")
                             stepIdx = segmentStart
@@ -1301,7 +1334,7 @@ open class AutomationEngineInstance {
                                 stopAutomation()
                                 return
                             }
-                        } else fromMail ?: mirrored ?: resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx])
+                        } else fromMail ?: mirrored ?: withTime(resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx]), timeSlotOf[stepIdx], activeProfile, defaultProfile)
                         updateStatus("Filling ${step.displayLabel}" + (if (slotOf[stepIdx].isNotBlank()) " [${slotOf[stepIdx]}]" else "") + "...")
                         Log.d(TAG, "field step ${stepIdx + 1}: type=${step.fieldType} slot=${slotOf[stepIdx]} value=$valToFill")
                         if (config.humanize) delay(Random.nextLong(500, 3000))
@@ -1391,6 +1424,7 @@ open class AutomationEngineInstance {
                                     if (st.fieldType == "choice" && st.dataKey.isNotBlank()) { pools.add(VaultRepository.normalizeFieldKey(st.dataKey)); continue }
                                     if (st.customValue.isNotBlank() || slotOf[k].isBlank() || CONFIRM_OF.containsKey(base) || base.endsWith("checkbox")) continue
                                     if (!DYNAMIC_FIELDS.contains(base)) continue
+                                    if (timeSlotOf[k].isNotBlank()) pools.add(timeSlotOf[k])
                                     val ordN = VaultRepository.splitOrdinal(slotOf[k]).second
                                     pools.add(if (base == "dobyear" || base == "dobmonth" || base == "dobday") "dob" + (if (ordN > 1) ordN.toString() else "") else slotOf[k])
                                 }
@@ -1467,6 +1501,7 @@ open class AutomationEngineInstance {
                         if (ok) {
                             Log.d(TAG, "ClickNext '${step.displayLabel}' succeeded via ${res.optString("via").ifBlank { "unknown" }}")
                             updateStatus("Waiting for page...")
+                            lastClickAt = System.currentTimeMillis()
                             if (waitAfterClick(webView)) {
                                 markDoc(webView)
                                 ensureExecutor(webView)
@@ -1708,7 +1743,7 @@ open class AutomationEngineInstance {
         if (!wanted) return true
         updateStatus("Creating a temporary e-mail inbox...")
         val host = script.host.removePrefix("www.")
-        val handler = EmailVerificationHandler(MailTmProvider(), VerificationDomainAllowlist(listOf(host)), { Log.d(TAG, it) })
+        val handler = EmailVerificationHandler(FallbackEmailProvider(), VerificationDomainAllowlist(listOf(host)), { Log.d(TAG, it) })
         return try {
             val address = handler.createInbox()
             testMail = handler
@@ -1852,6 +1887,17 @@ open class AutomationEngineInstance {
         return true
     }
 
+    private var lastClickAt = 0L
+
+    /** Nothing is under way after a click: no request running and no element added or removed for half a second. */
+    private suspend fun clickSettled(webView: WebView): Boolean {
+        if (withContext(Dispatchers.Main) { webView.progress } < 100) return false
+        val idle = try {
+            evaluateJsSuspend(webView, "var w=window,n=Date.now(),o=w.__ddgNet;if(!o||!w.__ddgMo)return 'n';return ((o.n===0||n-o.t>6000)&&n-w.__ddgLast>500)?'y':'n';", 2000L)
+        } catch (_: Exception) { "n" }
+        return idle.trim('"') == "y"
+    }
+
     /** Returns true when the click navigated / reloaded the page. */
     private suspend fun waitAfterClick(webView: WebView): Boolean {
         var waited = 0L
@@ -1862,6 +1908,8 @@ open class AutomationEngineInstance {
                 waitForPageReady(webView)
                 return true
             }
+            // most clicks stay on the page: once nothing is loading or being built, there is nothing to wait for
+            if (waited >= 1_000L && clickSettled(webView)) return false
         }
         delay(300)
         return false
@@ -1938,7 +1986,8 @@ open class AutomationEngineInstance {
                 if (loadedSince == 0L) loadedSince = now
                 // "loaded": content is there but the page keeps changing (ticker / ads): short grace period.
                 // "busy": a spinner / skeleton / request is really running: wait much longer before giving up.
-                val grace = if (state == "busy") 25_000L else if (progress >= 100) 2_500L else 4_000L
+                // the quick check between two steps (checkBusy off) does not sit out a page that never stops changing (ads, tickers)
+                val grace = if (state == "busy") 25_000L else if (progress >= 100) (if (checkBusy) 2_500L else 700L) else 4_000L
                 if (now - loadedSince >= grace) {
                     Log.d(TAG, "Page usable: progress=$progress state=$state waited=${waited}ms (grace ${grace}ms)")
                     return
@@ -2388,8 +2437,10 @@ open class AutomationEngineInstance {
                 // "Current password" then "New password", or a second phone box with its own caption, are not
                 val repeated = prevSame && prev != null && prev.placeholder.trim().equals(obj.optString("placeholder").trim(), true) &&
                     prev.ariaLabel.trim().equals(obj.optString("ariaLabel").trim(), true)
+                val tagNow = sanitizeString(obj.optString("frameHost", ""), 120).let { if (it.isNotBlank()) "$FRAME_PREFIX$it$FRAME_SUFFIX" else "" }
+                val samePage = prev != null && (if (tagNow.isNotBlank()) prev.cssSelector.startsWith(tagNow) else !prev.cssSelector.startsWith(FRAME_PREFIX))
                 val newOrOld = Regex("\\b(new|current|old)\\b", RegexOption.IGNORE_CASE).containsMatchIn(words)
-                if (saysConfirm || (repeated && !newOrOld)) "confirm$basePlain" else basePlain
+                if (saysConfirm || (repeated && samePage && !newOrOld)) "confirm$basePlain" else basePlain
             } else basePlain
             // A second field of the same type on this page becomes "dob2", "email2"...: it has its own data pool.
             val sameBefore = if (plainType.isBlank()) 0 else hudRecordedSteps.count {
@@ -2492,7 +2543,7 @@ open class AutomationEngineInstance {
 
     /** "Expertise Beginner Intermediate Expert" (a drop-down's whole text) -> "Expertise". */
     private fun choiceLabel(obj: JSONObject, chosen: String, full: Boolean = false): String {
-        var l = obj.optString("displayLabel", "").replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_-]+"), " ").trim()
+        var l = obj.optString("displayLabel", "").replace(Regex("[▾▼▴▲▸►⌄]"), "").replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_-]+"), " ").trim()
         // "Choose Select your super hero's" -> "Choose super hero's"
         val bare = l.replace(Regex("^(please\\s+)?(select|choose|pick)\\s+((your|the|a|an)\\s+)?", RegexOption.IGNORE_CASE), "")
         if (bare.length >= 3) l = bare.replaceFirstChar { it.uppercase() }
@@ -2563,8 +2614,12 @@ open class AutomationEngineInstance {
         if (hudMode != HudMode.Recording || kind == "unload") return false
         return try {
             val input = if (kind == "prompt") android.widget.EditText(context).apply { setText(defaultValue.orEmpty()) } else null
+            // The popup stops the page before the tap that opened it has been handed over: that step arrives just after the popup
+            // closes, so the answer is stored a moment later, not on the step that happens to be last right now.
             fun answered(value: String) {
-                hudRecordedSteps.lastOrNull()?.let { last -> hudRecordedSteps = hudRecordedSteps.map { if (it.id == last.id) it.copy(dialogAnswer = value) else it } }
+                mainHandler.postDelayed({
+                    hudRecordedSteps.lastOrNull()?.let { last -> hudRecordedSteps = hudRecordedSteps.map { if (it.id == last.id) it.copy(dialogAnswer = value) else it } }
+                }, 800L)
             }
             val builder = android.app.AlertDialog.Builder(context)
                 .setMessage(message.orEmpty())

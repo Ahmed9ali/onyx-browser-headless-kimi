@@ -37,7 +37,7 @@
         /\/cdn-cgi\/(challenge-platform|cf-challenge)|\/splashui\/challenge|\/captcha\/(arkose|challenge)/.test(p0)) return;
   } catch (_) {}
   const g = globalThis;
-  const VERSION = "v53";
+  const VERSION = "v54";
   const DEBUG = true;
 
   function log() {
@@ -51,7 +51,14 @@
   // v23: the recorder also runs inside iframes. A child frame never talks to Kotlin itself: it posts to the top page.
   let IS_TOP = true;
   try { IS_TOP = window.top === window; } catch (_) { IS_TOP = false; }
-  function frameKey() { try { return location.hostname || location.protocol; } catch (_) { return ""; } }
+  // host AND path: two frames of one site (a page inside a page) must not be taken for each other
+  function frameKey() {
+    try {
+      const h = location.hostname; if (!h) return location.protocol;
+      const p = location.pathname.replace(/\/+$/, "");
+      return h + (p.length > 1 && p.length <= 80 ? p : "");
+    } catch (_) { return ""; }
+  }
   function frameDepth() {
     let d = 0, w = window;
     try { while (w !== w.top && d < 10) { d++; w = w.parent; } } catch (_) {}
@@ -900,6 +907,10 @@
       let labN = ""; try { labN = getLabel(el) || ""; } catch (_) {}
       const readN = (labN + " " + (el.getAttribute("placeholder") || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
       if ((tag === "input" || tag === "textarea") && /\b(nick\s*name|alias|display\s*name|screen\s*name)\b/.test(readN) && !/\b(e-?mail|password)\b/.test(readN)) return "nickname";
+      // "Enter your full name", "Enter first & last name": one box for the whole name, not the last name
+      if ((tag === "input" || tag === "textarea") && (type === "text" || type === "") &&
+          /\bfull\s*name\b|\bfirst(\s*name)?\s*(&|and|\+|\/)\s*(last|family|sur)\s*name\b/.test(readN) &&
+          !/father|mother|spouse|guardian|nominee|card|account|company|business/.test(readN)) return "fullName";
       // v47: another person's name, a code, a document number: fields of their own, not "Full Name 2" / "Text 2" / unassigned
       if ((tag === "input" || tag === "textarea" || tag === "select" || el.getAttribute("role") === "combobox") && type !== "password" && type !== "checkbox" && type !== "radio") {
         const said = (readN + " " + splitWords((el.getAttribute("name") || "") + " " + (el.id || ""))).toLowerCase();
@@ -1882,7 +1893,7 @@
           ignore("IGNORED (" + src + "): " + (r.row ? "a value of the dropdown list" : "inside the dropdown list"), path[0]); return;
         }
         if (who === "host") { S.ignored++; log("IGNORED (" + src + "): the dropdown control again (same step)"); return; }
-        SESSION.end("tap outside the popup");
+        if (SESSION) SESSION.end("tap outside the popup");   // owner() may have just ended it (the list had closed)
       }
       if (!SESSION && RECENT && Date.now() - RECENT.t < 90000 && RECENT.meta && RECENT.el && RECENT.el.isConnected) {
         // the list opened after the control's session gave up (slow page): its rows are still values, not new steps
@@ -2203,7 +2214,12 @@
 
       // a tap on a control that may be a dropdown starts the session that decides, by what appears next, whether it is one
       let sessionStarted = false;
-      if (!wheel && !isDatePart && DD.isCandidate(actual, inferredType)) {
+      // "Next", "Continue", "Submit"... move the form on. What appears afterwards is the next screen, not a list this button
+      // opened (Huawei: the two buttons of the next screen were recorded as the choices of "Next").
+      const movesOn = kind === "ClickNext" && !actual.hasAttribute("aria-haspopup") && !actual.hasAttribute("aria-expanded") &&
+        /^(next( step)?|continue|submit|proceed|sign ?(in|up)|log ?in|register|create( an| my)? account|send( code)?|verify|finish|get started)$/i
+          .test(String((actual.innerText || actual.value || "")).replace(/[^a-z ]/gi, " ").replace(/\s+/g, " ").trim());
+      if (!wheel && !isDatePart && !movesOn && DD.isCandidate(actual, inferredType)) {
         sessionStarted = true;
         startSession(actual, { fid: payload.fid, type: inferredType === "choice" ? "" : inferredType, css: payload.cssSelector, xpath: payload.xpath, frameHost: payload.frameHost, frameDepth: payload.frameDepth,
           displayLabel: payload.displayLabel, ariaLabel: payload.ariaLabel, placeholder: payload.placeholder });

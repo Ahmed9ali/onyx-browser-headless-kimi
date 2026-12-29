@@ -83,6 +83,11 @@
   function J(o) { try { return JSON.stringify(o); } catch (_) { return '{"ok":false,"err":"result not serializable"}'; } }
   function lower(s) { return String(s || "").toLowerCase(); }
   function frameKey() { try { return location.hostname || location.protocol; } catch (_) { return ""; } }
+  // a step names its frame by host, or by host and path ("letcode.in/innerframe"); older scripts hold the host alone
+  function isThisFrame(name) {
+    if (name === frameKey()) return true;
+    try { return name === location.hostname + location.pathname.replace(/\/+$/, ""); } catch (_) { return false; }
+  }
 
   // ------------------------------------------------------------------ text helpers
   function text(el) {
@@ -334,7 +339,7 @@
     return out;
   }
   // v46: replay log lines (adb logcat | grep WebConsole)
-  function wlog() { try { console.log("WebConsole: [run] (v53) " + Array.prototype.slice.call(arguments).join(" ")); } catch (_) {} }
+  function wlog() { try { console.log("WebConsole: [run] (v54) " + Array.prototype.slice.call(arguments).join(" ")); } catch (_) {} }
   // the words that belong to one box: what stands before it, while the block around it holds no other field
   function boxWords(el) {
     var out = [el.name, el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label")];
@@ -363,10 +368,17 @@
     wlog("code box found by its caption (the recorded place holds " + (el ? "another field" : "nothing") + ")");
     return pickByOrder(boxes, p);
   }
+  // an id names a box only while ONE element has it: pages that give several controls the same id (a list of demos, a repeated
+  // component) would otherwise send every step to the first of them. The recorded position (css) is used then.
+  function byId(id) {
+    if (!id) return null;
+    try { if (document.querySelectorAll('[id="' + String(id).replace(/["\\]/g, "\\$&") + '"]').length > 1) return null; } catch (_) {}
+    return document.getElementById(id);
+  }
   function findBySelectors(p) {
     var inShadow = String(p.css || "").indexOf(" >>> ") >= 0;
     var tries = [
-      function () { return p.id && !inShadow ? document.getElementById(p.id) : null; },
+      function () { return p.id && !inShadow ? byId(p.id) : null; },
       function () { return p.css ? (inShadow ? queryChain(p.css) : document.querySelector(p.css)) : null; },
       function () { return p.xpath && !inShadow ? document.evaluate(p.xpath, document, null, 9, null).singleNodeValue : null; },
       // a field inside a shadow root is never "the first element with that name" of the light DOM
@@ -1620,7 +1632,11 @@
     var before = text(trigger);
     if (valueMatches(before, p, false)) return { ok: true, via: "already set" };
     var opened = !!p.skipOpen, startHref = location.href;
-    if (!p.skipOpen) {
+    // the 2nd, 3rd... pick of a multi-choice: the list often stays open after a pick, and a click on its button would CLOSE it
+    if (!opened && p.multiIndex > 0 && g.__ddgDD) {
+      try { var still = await g.__ddgDD.waitPopup(trigger, { type: p.fieldType, startHref: startHref }, 150); opened = !!(still && g.__ddgDD.findRow(still, wanted)); } catch (_) {}
+    }
+    if (!opened) {
       // bring it into view FIRST: the page's own scroll must not be read below as "the list opened"
       var isBox = lower(trigger.tagName) === "input";
       try { trigger.scrollIntoView({ block: "center", inline: "nearest" }); await sleep(120); } catch (_) {}
@@ -2996,7 +3012,10 @@
       // a multi-choice step (several picks of ONE control): the recorded element is often the tiny search box inside the control
       // (select2 "multiple"). Typing the option into it is not a pick: open the control and pick, one value after the other.
       if (p.multiIndex != null && tag !== "select" && !isRadioEl(el) && !checkLike(el)) {
-        var mh = null; try { mh = el.closest('.select2-container,[class*="multiselect" i],[class*="multi-select" i],[role=combobox],[aria-haspopup],[aria-multiselectable]'); } catch (_) {}
+        // A button (or anything that says it opens a list) IS the opener: a wrapper with "multi-select" in its class name can be the
+        // whole section of the page, and a click on that opens nothing.
+        var opens = tag === "button" || tag === "a" || /^(button|combobox)$/.test(lower(el.getAttribute("role"))) || el.hasAttribute("aria-haspopup");
+        var mh = null; try { if (!opens) mh = el.closest('.select2-container,[class*="multiselect" i],[class*="multi-select" i],[role=combobox],[aria-haspopup],[aria-multiselectable]'); } catch (_) {}
         mh = mh || el;
         g.__ddgMultiHost = { key: mkey, el: mh };
         await ensureEnabled(mh);
@@ -3151,7 +3170,7 @@
     }
     function bySelectors() {
       var tries = [
-        ["id", function () { return p.id ? document.getElementById(p.id) : null; }],
+        ["id", function () { return byId(p.id); }],
         ["css", function () { return p.css ? document.querySelector(p.css) : null; }],
         ["xpath", function () { return p.xpath ? document.evaluate(p.xpath, document, null, 9, null).singleNodeValue : null; }],
         ["name", function () { return p.name ? document.getElementsByName(p.name)[0] : null; }]
@@ -3406,7 +3425,13 @@
 
   async function run(kind, params, host) {
     params = params || {};
-    if (host) return await relay(kind, params, host);
+    if (host) {
+      var r = await relay(kind, params, host), cut = host.indexOf("/");
+      if (cut < 0) return r;
+      // the frame may still be loading; a path that changes from visit to visit never matches: then the host alone decides
+      for (var t = 0; t < 12 && /no frame with host/.test(r); t++) { await sleep(500); r = await relay(kind, params, host); }
+      return /no frame with host/.test(r) ? await relay(kind, params, host.slice(0, cut)) : r;
+    }
     return await local(kind, params);
   }
 
@@ -3422,7 +3447,7 @@
       var rr = await relay(d.kind, d.params || {}, d.host || "");
       try { return JSON.parse(rr); } catch (_) { return null; }
     }
-    if (d.host && d.host !== frameKey()) {
+    if (d.host && !isThisFrame(d.host)) {
       if (!hasKids) { send({ skipped: true }); return; }
       down().then(function (r) { if (r && (r.ok || r.native)) send({ result: J(r) }); else send({ skipped: true }); });
       return;

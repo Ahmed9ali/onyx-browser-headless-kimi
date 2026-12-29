@@ -348,7 +348,7 @@ fun ScriptDetailScreen(
             )
             Spacer(Modifier.height(8.dp))
             DdgSwitchRow(
-                title = "Temporary e-mail (Mail.tm)",
+                title = "Temporary e-mail",
                 subtitle = "For sites you own or are allowed to test. Each pass gets its own inbox (5 per hour): e-mail boxes get its address, \"otp\" boxes get the code. The run stops if no inbox can be made.",
                 checked = tempEmail,
                 onCheckedChange = { tempEmail = it },

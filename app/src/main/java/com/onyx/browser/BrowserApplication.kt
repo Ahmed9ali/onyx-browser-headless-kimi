@@ -76,7 +76,20 @@ class BrowserApplication : Application() {
         } catch (_: Exception) {}
 
         try {
-            AppDatabase.getInstance(this)
+            val database = AppDatabase.getInstance(this)
+            // Sessions made for tabs that have since been closed are erased here, out of sight
+            val staleCandidates = com.onyx.browser.profiles.ProfileManager.automaticIds()
+            if (staleCandidates.isNotEmpty()) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    try {
+                        val dao = database.tabDao()
+                        val ids = (dao.getAllNormalTabs() + dao.getArchivedNormalTabs()).map { it.id }.toSet()
+                        com.onyx.browser.profiles.ProfileManager.deleteUnusedTabSessions(ids, staleCandidates)
+                    } catch (e: Exception) {
+                        Log.w("BrowserApplication", "Tab session clean-up skipped", e)
+                    }
+                }
+            }
         } catch (t: Throwable) {
             Log.e("BrowserApplication", "Failed to initialize AppDatabase in onCreate", t)
         }

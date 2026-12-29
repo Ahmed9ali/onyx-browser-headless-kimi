@@ -1073,4 +1073,54 @@ test("R15 zomato: six unnamed code boxes under 'OTP Verification' are one Verifi
   need(r.ok && await p.page.evaluate(() => [...document.querySelectorAll(".b")].map(i => i.value).join("")) === "482913", JSON.stringify(r));
   await p.close();
 });
+// ---- R16 ----
+test("R16 qaplayground: two native selects that share an id are told apart", async ({ open }) => {
+  const p = await open("r16multi.html", { exec: true });
+  const css = "body > select:nth-of-type(2)";
+  for (const [i, v] of ["Playwright", "Selenium"].entries()) await p.exec("fill", { id: "ms-native-select", css, fieldType: "choice", wanted: v, multiIndex: i, hints: ["Choose Ms native select"] });
+  const got = await p.page.evaluate(() => [...document.querySelectorAll("select")].map(s => [...s.selectedOptions].map(o => o.text).join("+")));
+  need(got[0] === "" && got[1] === "Playwright+Selenium", JSON.stringify(got));
+  await p.close();
+});
+test("R16 qaplayground: the second pick of a multi-choice uses the drop-down button, not the big 'multi-select' wrapper around it", async ({ open }) => {
+  const p = await open("r16multi.html", { exec: true });
+  const res = [];
+  for (const [i, v] of ["React", "Vue.js"].entries()) res.push(await p.exec("fill", { id: "ms-custom-trigger", css: "#ms-custom-trigger", fieldType: "choice", wanted: v, multiIndex: i, hints: ["Choose Frameworks ▾"] }));
+  const got = await p.page.evaluate(() => document.querySelector(".sel").textContent);
+  need(got === "React, Vue.js", JSON.stringify([got, res]));
+  await p.close();
+});
+test("R16 letcode: the same e-mail box in a frame and in the frame inside it are two boxes, each filled in its own", async ({ open, sim }) => {
+  let p = await open("r16frames.html");
+  await p.wait(800);
+  const at = n => p.page.frames().find(x => x.url().includes(n));
+  await p.tap("#em", at("r16frameouter")); await p.page.keyboard.type("a@b.co"); await p.wait(400);
+  await p.tap("#em", at("r16frameleaf")); await p.page.keyboard.type("c@d.co"); await p.wait(600);
+  const s = sim.steps.slice();
+  need(s.length === 2 && s[0].frame !== s[1].frame, JSON.stringify(s.map(x => [x.type, x.frame])));
+  await p.close();
+  p = await open("r16frames.html", { exec: true });
+  await p.wait(800);
+  for (const [i, v] of ["one@b.co", "two@b.co"].entries()) {
+    const r = JSON.parse(await p.page.evaluate(([c, val, h]) => window.__ddgExec.run("fill", { id: "em", css: c, fieldType: "email", wanted: val, tag: "input", name: "" }, h), [s[i].css, v, s[i].frame]));
+    need(r.ok, JSON.stringify(r));
+  }
+  const v = [];
+  for (const n of ["r16frameouter", "r16frameleaf"]) v.push(await p.page.frames().find(x => x.url().includes(n)).evaluate(() => document.getElementById("em").value));
+  need(v.join() === "one@b.co,two@b.co", "values: " + v);
+  await p.close();
+});
+test("R16 huawei: 'Next' stays a button when the next screen's buttons appear after it", async ({ open, sim }) => {
+  const p = await open("r16next.html");
+  await p.tap("#nx"); await p.wait(1200);
+  await p.tap("text=Use phone number"); await p.wait(800);
+  need(sim.steps.length === 2 && sim.steps.every(x => x.kind !== "Field") && !/^choose/i.test(sim.steps[0].label), JSON.stringify(sim.steps) + " " + sim.log.join(";"));
+  await p.close();
+});
+test("R16 letcode: 'Enter first & last name' is the full name; 'Last name' stays the last name", async ({ open, sim }) => {
+  const p = await open("r16name.html");
+  const got = [await firstType(p, sim, "#a"), await firstType(p, sim, "#b")];
+  need(got.join() === "fullName,lastName", got.join());
+  await p.close();
+});
 run(T, process.argv[2]);

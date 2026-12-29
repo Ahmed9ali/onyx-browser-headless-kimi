@@ -98,9 +98,7 @@ class SettingsActivity : AppCompatActivity() {
                     onShieldsClick = { SettingsNavigator.navigate(this, SettingsDestination.SHIELDS) },
                     userAgentText = userAgentText,
                     onUserAgentClick = {
-                        UserAgentPickerBottomSheet { selectedKey ->
-                            userAgentText = UserAgentManager.getDisplayName(selectedKey, preferences)
-                        }.show(supportFragmentManager, UserAgentPickerBottomSheet.TAG)
+                        startActivity(android.content.Intent(this, com.onyx.browser.profiles.ProfilesActivity::class.java))
                     },
                     onSitePermissionsClick = { SettingsNavigator.navigate(this, SettingsDestination.SITE_SETTINGS) },
                     userScriptsStatus = userScriptsStatus,
@@ -290,8 +288,8 @@ fun SettingsScreen(
                 )
 
                 PreferenceItem(
-                    title = "User-Agent Client",
-                    subtitle = userAgentText,
+                    title = "Profiles",
+                    subtitle = "Separate sessions, fingerprint and User-Agent",
                     icon = Icons.Default.Devices,
                     onClick = onUserAgentClick
                 )
