@@ -61,6 +61,9 @@ class BrowserApplication : Application() {
             Log.e("BrowserApplication", "Failed to apply theme in onCreate", t)
         }
 
+        // Finish pending profile deletions before any WebView loads a profile
+        com.onyx.browser.profiles.ProfileManager.init(this)
+
         // Initialize Room Database
         // Remove legacy unencrypted database file (migration to SQLCipher encrypted DB)
         try {

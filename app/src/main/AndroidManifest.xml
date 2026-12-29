@@ -365,6 +365,16 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".profiles.ProfilesActivity"
+            android:exported="false" />
+
+        <!-- Keeps the process alive while background automation sessions run -->
+        <service
+            android:name=".automation.session.AutomationBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <activity
             android:name=".ui.settings.SettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.OnyxBrowser" />
@@ -482,12 +492,6 @@
         <!-- Multi-Threaded Internal Download Foreground Service -->
         <service
             android:name=".download.DownloadForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <!-- Keeps the process alive while background (headless) automation sessions run -->
-        <service
-            android:name=".automation.session.AutomationBackgroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

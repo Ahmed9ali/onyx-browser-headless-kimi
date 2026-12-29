@@ -37,7 +37,7 @@
         /\/cdn-cgi\/(challenge-platform|cf-challenge)|\/splashui\/challenge|\/captcha\/(arkose|challenge)/.test(p0)) return;
   } catch (_) {}
   const g = globalThis;
-  const VERSION = "v52";
+  const VERSION = "v53";
   const DEBUG = true;
 
   function log() {
@@ -149,6 +149,11 @@
   const OTPFID = new WeakMap();    // code-box group -> fid (every box of one code is ONE step)
   let SESSION = null;              // the one open dropdown session
   let SESSION_FID = "";            // the step it belongs to
+  let SESSION_EL = null;           // the control it was opened by
+  // a list was seen, or the control is not a box one types into (a box for a URL or a name opens no list to search in)
+  function pickerOpen(info, el) {
+    try { return !!info || (!!el && (!isTextField(el) || el.readOnly)); } catch (_) { return false; }
+  }
   let RECENT = null;               // the last control whose tap opened no list we could see
   const GENERIC_TYPE = /^(|text|unknown|clickonly|choice)$/;
   function sendUpdate(meta, op, extra) {
@@ -257,6 +262,7 @@
     });
     SESSION = sess;
     SESSION_FID = meta.fid;
+    SESSION_EL = el;
     if (IS_TOP && !opts.page && !opts.info) sendSession("open", meta);
   }
   // the list is a page of its own (nerdwallet): the app remembers the control that was tapped, this fresh page continues the session
@@ -757,10 +763,16 @@
   function selectIsDial(el) {
     try {
       const o = el.options; if (!o || o.length < 4) return false;
-      let n = 0; for (let i = 0; i < o.length; i++) if (/\+\s?\d{1,4}\b/.test(o[i].text || o[i].label || "") ||
-        // a plain number is a dial code only when the option also names a country ("Egypt" = 20); "10 / 20 / 50" per page is not
-        (/^\+?\d{1,4}$/.test(o[i].value || "") && /\p{L}{3,}/u.test(o[i].text || o[i].label || ""))) n++;
-      return n >= Math.max(3, o.length * 0.5);
+      let n = 0, m = 0; for (let i = 0; i < o.length; i++) {
+        if (/\+\s?\d{1,4}\b/.test(o[i].text || o[i].label || "")) n++;
+        // "Egypt" = 20 can be a dial code, but "Apple" = 2 or a country list keyed by database ids looks the same
+        else if (/^\+?\d{1,4}$/.test(o[i].value || "") && /\p{L}{3,}/u.test(o[i].text || o[i].label || "")) m++;
+      }
+      const need = Math.max(3, o.length * 0.5);
+      if (n >= need) return true;
+      // numbers in the values alone: only for a list that sits beside the phone box and does not call itself a country list
+      let said = ""; try { said = splitWords([getLabel(el), el.name, el.id, el.getAttribute("aria-label")].join(" ")); } catch (_) {}
+      return n + m >= need && !/\b(country|countries|nation)\b(?!\s*(calling\s*)?code)/i.test(said) && besidePhoneBox(el);
     } catch (_) { return false; }
   }
   // v31: a control with a flag / dial-code class sitting beside a phone box (the flag-only trigger of intl-tel-input and friends)
@@ -823,6 +835,41 @@
     }
     return "";
   }
+  // Fields with a data type of their own, told by what the box SAYS (label / placeholder, else name / id). Order matters.
+  const EXTRA_TYPES = [
+    ["cardNumber", /\b(credit |debit )?card (number|no)\b|\bcc ?num(ber)?\b/], ["cardName", /\bname on (the )?card\b|\bcard ?holder\b/],
+    ["cardCvv", /\bcvv2?\b|\bcvc\b|\bcard (security|verification) (code|value)\b/], ["cardExpiry", /\bcard (expiry|expiration)\b|\b(expiry|expiration|exp\.?) date\b.*\bcard\b|\bmm ?\/ ?yy\b/],
+    ["bankAccount", /\b(bank )?account (number|no)\b/], ["ifsc", /\bifsc\b|\brouting (number|code)\b|\bsort code\b|\bswift( code)?\b|\bbic\b/], ["iban", /\biban\b/], ["upiId", /\bupi( id)?\b/],
+    ["walletAddress", /\bwallet address\b/], ["taxId", /\bpan (card|number|no)\b|\btax (id|number)\b|\bgstin?\b|\bvat (number|id)\b/], ["ssn", /\bssn\b|\bsocial security( number)?\b/],
+    ["drivingLicense", /\bdriv(ing|er'?s?) licen[cs]e\b/], ["vehicleNumber", /\bvehicle (registration|number|no)\b|\b(licen[cs]e|number) plate\b/],
+    ["securityQuestion", /\bsecurity question\b/], ["securityAnswer", /\bsecurity answer\b|\banswer to .{0,20}question\b/],
+    ["employeeId", /\bemployee (id|number|code)\b/], ["studentId", /\b(student|enrol?ment|roll) (id|number|no)\b/],
+    ["middleName", /\bmiddle name\b/], ["jobTitle", /\bjob title\b|\bdesignation\b/], ["occupation", /\boccupation\b|\bprofession\b/], ["department", /\bdepartment\b/],
+    ["experience", /\b(years of )?experience\b/], ["salary", /\bsalary\b|\b(annual|monthly) income\b/], ["education", /\bqualification\b|\beducation level\b|\bhighest (education|degree)\b/],
+    ["school", /\b(school|college|university)( name)?\b/], ["maritalStatus", /\bmarital status\b/], ["gender", /\bgender\b|\bsex\b/], ["bloodGroup", /\bblood (group|type)\b/],
+    ["language", /\b(preferred |native )?language\b/], ["religion", /\breligion\b/], ["height", /\bheight\b/], ["weight", /\bweight\b/], ["age", /\bage\b/],
+    ["apartment", /\baddress (line )?2\b|\bapartment\b|\bapt\.?\b|\bsuite\b|\bflat (no|number)\b/], ["landmark", /\blandmark\b/], ["county", /\bcounty\b|\bdistrict\b/],
+    ["linkedin", /\blinked ?in\b/], ["github", /\bgit ?hub\b/], ["twitter", /\btwitter\b/], ["instagram", /\binstagram\b/], ["facebook", /\bfacebook\b/], ["telegram", /\btelegram\b/], ["discord", /\bdiscord\b/], ["skype", /\bskype\b/],
+    ["subject", /\bsubject\b/], ["amount", /\bamount\b/], ["quantity", /\bquantity\b|\bqty\b/], ["time", /^(enter |select )?(preferred |arrival |delivery |appointment |start |end )?time\b/],
+  ];
+  function extraType(el, tag, type, labN) {
+    try {
+      if ((tag !== "input" && tag !== "select") || /^(checkbox|radio|submit|button|file|image|reset|hidden|email|tel|range|color|date|datetime-local|month|week)$/.test(type)) return "";
+      if (tag === "input" && type === "time") return "time";
+      const ac = String(el.getAttribute("autocomplete") || "").toLowerCase();
+      if (/\bcc-number\b/.test(ac)) return "cardNumber";
+      if (/\bcc-name\b/.test(ac)) return "cardName";
+      if (/\bcc-csc\b/.test(ac)) return "cardCvv";
+      if (/\bcc-exp/.test(ac)) return "cardExpiry";
+      const vis = [labN, el.getAttribute("placeholder"), el.getAttribute("aria-label")].filter(Boolean)[0];
+      const said = String(vis || splitWords((el.getAttribute("name") || "") + " " + (el.id || ""))).toLowerCase().replace(/[\s*:]+$/, "").trim();
+      // a whole sentence is a question, not the name of a field
+      if (!said || said.length > 40 || /\?$|\be-?mail\b|\bpassword\b|\bsearch\b|\bcountry\b/.test(said)) return "";
+      for (let i = 0; i < EXTRA_TYPES.length; i++) if (EXTRA_TYPES[i][1].test(said)) return EXTRA_TYPES[i][0];
+    } catch (_) {}
+    return "";
+  }
+
   function classifyCore(el, own, context, freshContext) {
     own = String(own || "").replace(NOT_CC, " "); context = String(context || "").replace(NOT_CC, " "); freshContext = String(freshContext || "");
     const tag = (el.tagName || "").toLowerCase();
@@ -830,7 +877,7 @@
     const role = (el.getAttribute("role") || "").toLowerCase();
     const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
     const c = (own + " " + context + " " + freshContext).replace(/\s+/g, " ").trim();
-    if (tag === "input" && /expir|valid (thru|until|till)/.test(c) && (/^(date|month)$/.test(type) || /mm\s*\/\s*yy/.test(c))) return "unknown";
+    if (tag === "input" && /expir|valid (thru|until|till)/.test(c) && (/^(date|month)$/.test(type) || /mm\s*\/\s*yy/.test(c))) return /\bcard\b|mm\s*\/\s*yy/.test(c) ? "cardExpiry" : "unknown";
     // a box that takes a date AND a time (or a month / week) is a date box: its date comes from the dob data
     if (tag === "input" && /^(datetime-local|month|week)$/.test(String(el.getAttribute("type") || "").toLowerCase())) return "dob";
 
@@ -864,6 +911,8 @@
         if (/\b(?:national\s*id|identity\s*(?:card\s*)?(?:number|no\b)|id\s*(?:card\s*)?(?:number|no\b)|aadhaar)/.test(said)) return "idNumber";
         if (/\bnationality\b|\bcitizenship\b/.test(said)) return "nationality";
       }
+      const extra = extraType(el, tag, type, labN);
+      if (extra) return extra;
       // a date typed into a box: "dd/mm/yyyy", "Start date", "End date", "Check-in"
       const ph0 = String(el.getAttribute("placeholder") || "").trim();
       if ((tag === "input") && (/^(dd|mm|yyyy|yy|d|m)\s*[\/\-.]\s*(dd|mm|yyyy|yy|d|m)(\s*[\/\-.]\s*(dd|mm|yyyy|yy))?$/i.test(ph0) ||
@@ -939,9 +988,12 @@
       const labelish = (lab + " " + (el.getAttribute("placeholder") || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
       if (isTextInput && /\be-?mail\b/.test(labelish) && /\b(phone|mobile|tel|number)\b/.test(labelish)) return "emailMobile";
       if (isTextInput && /\be-?mail\b/.test(labelish) && !/\bname\b/.test(labelish)) return "email";
+      const shown = (lab || el.getAttribute("placeholder") || el.getAttribute("aria-label") || "").toLowerCase();
+      if (isTextInput && type !== "password" && shown.length <= 40 && /\b(phone|mobile|telephone|tel|whatsapp)\b|手机|手機|휴대폰/.test(shown) &&
+          !/\b(e-?mail|user|code|otp|name|model|brand|operator|carrier|type|extension|device|app|password|search)\b/.test(shown)) return "phone";
     }
     if (isTextInput && /\be-?mail\s*(?:\/|\||or|and)\s*(?:mobile|phone|tel)|(?:mobile|phone|tel)\s*(?:\/|\||or)\s*e-?mail/i.test(own + " " + context)) return "emailMobile";
-    if (/\b(user\s*name|username|user\s*id|userid|login\s*name|screen\s*name)\b/.test(own) && !/\b(e-?mail|password|phone)\b/.test(own)) return "username";
+    if (/\b(user\s*name|username|user\s*id|userid|login\s*name|screen\s*name)\b/.test(own) && !/\b(e-?mail|password|phone|mobile|tel)\b/.test(own)) return "username";
     // v38: "Area Code" / 区号 beside a phone box is the dial-code picker (the NOT_CC words above are already removed)
     if ((/\barea\s*code\b|区号|區號|국가번호|국가\s*코드/i.test(own + " " + context)) && (tag !== "input" || el.readOnly || !el.value || /^\+?\d{0,4}$/.test(String(el.value || "").trim())) && nearPhoneInput(el)) return "countryCode";
     if (freshContext === "countryCode" ||
@@ -990,6 +1042,8 @@
     if (/\b(zip|postal)\b/.test(c)) return "zip";
     if (/\b(country|nation)\b/.test(c)) return "country";
     if (tag === "textarea" || /\b(message|comment|description)\b/.test(own)) return "message";
+    if (tag === "input" && type === "number") return "number";
+    if (tag === "input" && type === "search") return "search";
     return "text";
   }
 
@@ -1061,6 +1115,14 @@
     return "";
   }
   // a verification code drawn as 4-8 same-size boxes in one row (maxlength=1 ...), or one input that says it is a one-time code
+  // the words around a row of boxes say a code goes there ("OTP Verification", "Check text messages")
+  function codeHeading(box) {
+    for (let q = box, d = 0; q && q !== document.body && d < 4; d++, q = q.parentElement) {
+      const t = String(q.innerText || "").slice(0, 600);
+      if (/\botp\b|verification|one[\s-]?time|code (was )?sent|sent .{0,30}code|check (your )?(text|sms|e-?mail)|enter (the )?code|验证码|驗證碼|인증/i.test(t)) return true;
+    }
+    return false;
+  }
   function otpBoxes(el) {
     try {
       if (!el || el.tagName !== "INPUT") return null;
@@ -1073,7 +1135,8 @@
         const r0 = el.getBoundingClientRect();
         const same = ins.every(function (x) { const r = x.getBoundingClientRect(); return Math.abs(r.width - r0.width) < 6 && Math.abs(r.height - r0.height) < 6 && Math.abs(r.top - r0.top) < 8; });
         if (!same) continue;
-        const hint = ins.every(function (x) { return x.maxLength === 1; }) || ins.every(function (x) { return /numeric|decimal|tel/.test(String(x.inputMode || "")) || /one-time-code/.test(String(x.autocomplete || "")); });
+        const hint = ins.every(function (x) { return x.maxLength === 1; }) || ins.every(function (x) { return /numeric|decimal|tel/.test(String(x.inputMode || "")) || /one-time-code/.test(String(x.autocomplete || "")); }) ||
+          (r0.width <= 80 && ins.every(function (x) { return String(x.placeholder || "").length <= 1 && !(x.labels && x.labels.length); }) && codeHeading(q));
         if (hint) return { boxes: ins, container: q };
       }
     } catch (_) {}
@@ -1901,7 +1964,7 @@
         ignore("IGNORED (" + src + "): a tap on the caption of a box that is not on screen: it opens the box (" + describe(path[0]) + ")", path[0]);
         return;
       }
-      if (actual && isSearchBox(actual) && (SESSION || pickerTappedRecently() || (RECENT && Date.now() - RECENT.t < 90000))) { ignore("IGNORED (" + src + "): the search box of the list a picker just opened", actual); return; }
+      if (actual && isSearchBox(actual) && (pickerOpen(SESSION && SESSION.info, SESSION && SESSION_EL) || pickerTappedRecently() || (RECENT && Date.now() - RECENT.t < 90000 && pickerOpen(null, RECENT.meta && RECENT.meta.el)))) { ignore("IGNORED (" + src + "): the search box of the list a picker just opened", actual); return; }
       if (!actual && src !== "focusin" && !hadSession && backdropTap(path[0], tapPoint(e))) return;
       if (!actual) { if (src !== "focusin") rememberPlainTap(path); ignore("IGNORED (" + src + "): no interactive target, tapped " + describe(path[0]), path[0]); return; }
       // Hidden / not-visible / grayed fields ARE recorded: the replay gives them a value and enables them. Only a plain

@@ -26,6 +26,8 @@ import java.time.Instant
  * QA runs, on purpose not a bulk-signup tool.
  */
 class MailTmProvider : TemporaryEmailProvider {
+    private var baseUrl = SERVERS.first()
+
     override val displayName: String = "Mail.tm"
     override val attributionUrl: String = "https://mail.tm"
 
@@ -33,15 +35,7 @@ class MailTmProvider : TemporaryEmailProvider {
 
     override suspend fun createInbox(): TemporaryInbox {
         checkInboxBudget()
-        val domains = call("GET", "/domains")
-        if (domains.code != 200) throw EmailProviderException(EmailErrorKind.REJECTED, "Mail.tm domain list was refused (HTTP ${domains.code}).")
-        val domain = try {
-            val members = members(domains.body)
-            (0 until members.length()).map { members.getJSONObject(it) }
-                .firstOrNull { it.optBoolean("isActive", true) && !it.optBoolean("isPrivate", false) }
-                ?.optString("domain").orEmpty()
-        } catch (_: Exception) { "" }
-        if (domain.isBlank()) throw EmailProviderException(EmailErrorKind.BAD_RESPONSE, "Mail.tm returned no usable domain.")
+        val domain = pickDomain()
 
         val address = randomString(12, LOWER_AND_DIGITS) + "@" + domain
         val password = randomString(22, MIXED)
@@ -57,6 +51,34 @@ class MailTmProvider : TemporaryEmailProvider {
         if (token.isBlank()) throw EmailProviderException(EmailErrorKind.BAD_RESPONSE, "Mail.tm sign-in returned no token.")
         recordInbox()
         return TemporaryInbox(address, accountId, password, token)
+    }
+
+    /** Tries Mail.tm, then Mail.gw (same software and API). The inbox then stays on the server that answered. */
+    private suspend fun pickDomain(): String {
+        val problems = ArrayList<String>()
+        for (server in SERVERS) {
+            baseUrl = server
+            val host = server.removePrefix("https://")
+            try {
+                val reply = call("GET", "/domains?page=1", maxAttempts = 2)
+                if (reply.code != 200) {
+                    problems.add("$host: HTTP ${reply.code}")
+                    continue
+                }
+                val list = members(reply.body)
+                val usable = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                    .filter { it.optBoolean("isActive", true) && it.optString("domain").isNotBlank() }
+                // a public domain if there is one
+                val chosen = usable.firstOrNull { !it.optBoolean("isPrivate", false) } ?: usable.firstOrNull()
+                if (chosen != null) return chosen.optString("domain")
+                problems.add("$host: no active domain in " + reply.body.take(120))
+            } catch (e: org.json.JSONException) {
+                problems.add("$host: reply was not a domain list")
+            } catch (e: EmailProviderException) {
+                problems.add("$host: ${e.message}")
+            }
+        }
+        throw EmailProviderException(EmailErrorKind.BAD_RESPONSE, "No mail domain available. " + problems.joinToString("; "))
     }
 
     override suspend fun listMessages(inbox: TemporaryInbox): List<EmailSummary> {
@@ -144,7 +166,7 @@ class MailTmProvider : TemporaryEmailProvider {
     }
 
     private suspend fun request(method: String, path: String, body: JSONObject?, token: String?): Response = withContext(Dispatchers.IO) {
-        val conn = URL(BASE_URL + path).openConnection() as HttpURLConnection
+        val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 10_000
@@ -165,10 +187,12 @@ class MailTmProvider : TemporaryEmailProvider {
         }
     }
 
-    /** Mail.tm answers with a plain JSON array unless "application/ld+json" is requested, and with {"hydra:member": [...]} then. Both are read. */
+    /** The list comes as a plain array, or under "hydra:member" (older servers) or "member" (newer ones). */
     private fun members(body: String): JSONArray {
         val t = body.trim()
-        return if (t.startsWith("[")) JSONArray(t) else JSONObject(t).optJSONArray("hydra:member") ?: JSONArray()
+        if (t.startsWith("[")) return JSONArray(t)
+        val o = JSONObject(t)
+        return o.optJSONArray("hydra:member") ?: o.optJSONArray("member") ?: JSONArray()
     }
 
     private fun backoffMs(attempt: Int): Long {
@@ -182,7 +206,7 @@ class MailTmProvider : TemporaryEmailProvider {
         buildString(length) { repeat(length) { append(alphabet[RANDOM.nextInt(alphabet.length)]) } }
 
     companion object {
-        private const val BASE_URL = "https://api.mail.tm"
+        private val SERVERS = listOf("https://api.mail.tm", "https://api.mail.gw")
         private const val MAX_ATTEMPTS = 5
         private const val MAX_BACKOFF_MS = 15_000L
         /** Mail.tm allows 8 queries per second per IP: keep clear of that. */

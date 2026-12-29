@@ -98,6 +98,7 @@ class TabCoordinator(
 
     private fun setActiveTab(tab: TabItem?) {
         _activeTab.value = tab
+        com.onyx.browser.profiles.ProfileManager.foregroundTabId = tab?.id
         if (tab != null && !tab.isIncognito) {
             com.onyx.browser.data.preferences.BrowserPreferences.getInstance(context).lastActiveTabId = tab.id
         } else if (tab == null) {
@@ -495,7 +496,9 @@ class TabCoordinator(
     fun getOrCreateWebView(tab: TabItem): BrowserWebView {
         var webView = webViewPool[tab.id]
         if (webView == null) {
-            webView = BrowserWebView(context, initialIncognito = tab.isIncognito).apply {
+            com.onyx.browser.profiles.ProfileManager.init(context)
+            val browserProfile = if (tab.isIncognito) null else com.onyx.browser.profiles.ProfileManager.profileForTab(tab.id)
+            webView = BrowserWebView(context, initialIncognito = tab.isIncognito, browserProfile = browserProfile).apply {
                 tabId = tab.id
                 registerAutomationBridges()
                 setIncognitoMode(tab.isIncognito)
@@ -569,6 +572,11 @@ class TabCoordinator(
             parentId = parentId,
             groupId = effectiveGroupId
         )
+
+        if (!isIncognito) {
+            com.onyx.browser.profiles.ProfileManager.init(context)
+            com.onyx.browser.profiles.ProfileManager.assignNewTab(newTab.id, parentId)
+        }
 
         if (isIncognito) {
             _incognitoTabs.value = _incognitoTabs.value + newTab

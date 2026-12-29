@@ -128,11 +128,14 @@ fun MyScriptsScreen(
     }
 
     scriptToRun?.let { script ->
-        var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
         VaultRepository.init(screenContext)
         val available = VaultRepository.groups.value
             .filter { g -> script.groupNames.any { it.equals(g.name, ignoreCase = true) } }
             .minOfOrNull { it.unusedCount }
+        // Headless runs in the background (watch it in Sessions); the choice is remembered per script.
+        var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
+        var runProfile by remember(script.id) { mutableStateOf<String?>(null) }
+        com.onyx.browser.profiles.ProfileManager.init(screenContext)
         InAppInputDialog(
             title = if (available != null) "Run how many times? ($available data sets available)" else "Run how many times?",
             value = runCountInput,
@@ -144,7 +147,7 @@ fun MyScriptsScreen(
                 scriptToRun = null
                 if (runHeadless != script.headless) AutomationScriptRepository.saveScript(script.copy(headless = runHeadless))
                 if (runHeadless) {
-                    com.onyx.browser.automation.session.AutomationSessionManager.start(screenContext, script.copy(headless = true), times)
+                    com.onyx.browser.automation.session.AutomationSessionManager.start(screenContext, script.copy(headless = true), times, runProfile)
                     onOpenSessions()
                 } else {
                     AutomationEngine.launchScriptFromList(script, screenContext, times)
@@ -154,10 +157,11 @@ fun MyScriptsScreen(
             extra = {
                 DdgSwitchRow(
                     title = "Headless",
-                    subtitle = if (runHeadless) "Runs in the background with no visible tab. Watch it in Sessions." else "Runs in a normal visible tab.",
+                    subtitle = if (runHeadless) "Runs in the background with no visible tab. Watch it in Sessions." else "Runs in a visible tab, in the profile new tabs use.",
                     checked = runHeadless,
                     onCheckedChange = { runHeadless = it },
                 )
+                if (runHeadless) com.onyx.browser.profiles.SessionProfilePicker(runProfile) { runProfile = it }
             },
         )
     }

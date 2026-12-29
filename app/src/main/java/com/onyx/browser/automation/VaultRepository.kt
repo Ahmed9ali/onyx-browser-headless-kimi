@@ -40,6 +40,17 @@ data class ActiveAutomationProfile(
         return fields[VaultRepository.normalizeFieldKey(name)]?.takeIf { it.isNotBlank() }
     }
 
+    /** Types that are only ever filled from data of their own name: never from "some text". */
+    private val OWN_DATA_ONLY: Set<String> = setOf(
+        "number", "amount", "quantity", "age", "time", "search", "apartment",
+        "landmark", "county", "occupation", "department", "experience", "salary", "education",
+        "school", "employeeid", "studentid", "maritalstatus", "language", "religion", "bloodgroup",
+        "height", "weight", "cardnumber", "cardname", "cardexpiry", "cardcvv", "bankaccount",
+        "ifsc", "iban", "upiid", "walletaddress", "taxid", "ssn", "drivinglicense",
+        "vehiclenumber", "securityquestion", "securityanswer", "linkedin", "github", "twitter", "instagram",
+        "facebook", "telegram", "discord", "skype",
+    )
+
     fun resolveForField(looksLike: String, fieldName: String = "", tag: String = "", occurrence: Int = 0): String? {
         // "dob2" = the second date-of-birth field of a page. It has its own pool ("dob2" entries); when there is none,
         // it takes the second value of the plain pool, never the same value as the first field.
@@ -75,10 +86,10 @@ data class ActiveAutomationProfile(
         // 3. Fuzzy matching is unsafe for semantically distinct selectors such as
         // country vs country-code and DOB vs birth-year. Keep those exact-only.
         val exactOnlyTypes = setOf("country", "countrycode", "dob", "dobyear", "dobmonth", "dobday",
-            "fathername", "mothername", "nationality", "idnumber", "passportnumber", "referralcode", "promocode")
+            "fathername", "mothername", "nationality", "idnumber", "passportnumber", "referralcode", "promocode") + OWN_DATA_ONLY
         if (normalizedType !in exactOnlyTypes && ordinal <= 1) {
             val fuzzyMatch = fields.entries.firstOrNull {
-                it.value.isNotBlank() && it.key.isNotBlank() &&
+                it.value.isNotBlank() && it.key.isNotBlank() && it.key !in OWN_DATA_ONLY &&
                     (it.key.contains(normalizedType) || normalizedType.contains(it.key))
             }
             if (fuzzyMatch != null) return fuzzyMatch.value
@@ -113,6 +124,7 @@ data class ActiveAutomationProfile(
             "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday" -> null
             // another person's name, a code or a document number: never "some text"
             "fathername", "mothername", "nationality", "idnumber", "passportnumber", "referralcode", "promocode" -> null
+            in OWN_DATA_ONLY -> null
             "text" -> {
                 if (tag == "textarea") {
                     fields["message"] ?: fields["text"] ?: fields["subject"]
@@ -324,13 +336,14 @@ object VaultRepository {
         save()
     }
 
-    fun markProfileUsed(profile: ActiveAutomationProfile, keepUnused: (String) -> Boolean = { false }) {
+    fun markProfileUsed(profile: ActiveAutomationProfile) {
         if (profile.consumed.isEmpty()) return
+        profile.consumed.forEach { (group, rows) -> rows.forEach { reservations.remove("$group#$it") } }
         groups.value = groups.value.map { g ->
             val indices = profile.consumed[g.name] ?: return@map g
             val indexSet = indices.toSet()
             val updated = g.entries.mapIndexed { idx, entry -> 
-                if (idx in indexSet && !keepUnused(splitOrdinal(effectiveType(entry, g.name)).first)) entry.copy(used = true) else entry 
+                if (idx in indexSet) entry.copy(used = true) else entry 
             }
             g.copy(entries = updated)
         }
@@ -351,7 +364,14 @@ object VaultRepository {
      * [needs] says how many fields of each type the script has (e.g. dob -> 2). That many unused entries are taken
      * for the type, so two date-of-birth boxes get two different values.
      */
-    fun acquireMergedProfile(groupNames: List<String>, mode: String, needs: Map<String, Int> = emptyMap()): ActiveAutomationProfile? {
+    // Rows in use by a running engine, so two runs at the same time never type the same data. Main thread only.
+    private val reservations = HashMap<String, Any>()
+
+    fun releaseReservations(owner: Any) {
+        reservations.values.removeAll { it === owner }
+    }
+
+    fun acquireMergedProfile(groupNames: List<String>, mode: String, needs: Map<String, Int> = emptyMap(), owner: Any? = null): ActiveAutomationProfile? {
         val chosenFields = mutableMapOf<String, String>()
         val chosenLists = mutableMapOf<String, MutableList<String>>()
         val consumed = mutableMapOf<String, List<Int>>()
@@ -367,7 +387,8 @@ object VaultRepository {
         for (name in groupNames) {
             val group = getGroup(name) ?: continue
             val indexedUnused = group.entries.mapIndexedNotNull { index, entry ->
-                if (!entry.used && entry.value.isNotBlank()) index to entry else null
+                val takenByOther = owner != null && reservations["$name#$index"].let { it != null && it !== owner }
+                if (!entry.used && !takenByOther && entry.value.isNotBlank()) index to entry else null
             }
             if (indexedUnused.isEmpty()) continue
             anyFound = true
@@ -447,6 +468,7 @@ object VaultRepository {
             if (!chosenFields.containsKey("surname") && parts.size > 1) chosenFields["surname"] = parts.last()
         }
 
+        if (owner != null) consumed.forEach { (group, rows) -> rows.forEach { reservations["$group#$it"] = owner } }
         return ActiveAutomationProfile(consumed, chosenFields, chosenLists)
     }
 
@@ -580,11 +602,58 @@ object VaultRepository {
         "website" to listOf("website", "web", "site", "url", "homepage", "weburl", "websiteurl", "companywebsite", "link"),
         "jobtitle" to listOf("jobtitle", "designation", "position", "role"),
         "otp" to listOf("otp", "code", "verificationcode"),
+        "number" to listOf("number"),
+        "amount" to listOf("amount"),
+        "quantity" to listOf("quantity", "qty"),
+        "age" to listOf("age"),
+        "time" to listOf("time"),
+        "search" to listOf("search"),
+        "apartment" to listOf("apartment", "apt", "suite", "addressline"),
+        "landmark" to listOf("landmark"),
+        "county" to listOf("county", "district"),
+        "occupation" to listOf("occupation", "profession"),
+        "department" to listOf("department"),
+        "experience" to listOf("experience", "yearsofexperience"),
+        "salary" to listOf("salary", "income"),
+        "education" to listOf("education", "qualification"),
+        "school" to listOf("school", "college", "university"),
+        "employeeid" to listOf("employeeid"),
+        "studentid" to listOf("studentid", "rollnumber", "roll"),
+        "maritalstatus" to listOf("maritalstatus"),
+        "language" to listOf("language"),
+        "religion" to listOf("religion"),
+        "bloodgroup" to listOf("bloodgroup"),
+        "height" to listOf("height"),
+        "weight" to listOf("weight"),
+        "cardnumber" to listOf("cardnumber", "card", "creditcard", "debitcard"),
+        "cardname" to listOf("cardname", "nameoncard", "cardholder", "cardholdername"),
+        "cardexpiry" to listOf("cardexpiry", "expiry"),
+        "cardcvv" to listOf("cardcvv", "cvv", "cvc"),
+        "bankaccount" to listOf("bankaccount", "account", "accountnumber", "bankaccountnumber"),
+        "ifsc" to listOf("ifsc", "ifsccode", "routing", "routingnumber", "swift", "sortcode"),
+        "iban" to listOf("iban"),
+        "upiid" to listOf("upiid", "upi"),
+        "walletaddress" to listOf("walletaddress", "wallet"),
+        "taxid" to listOf("taxid", "pan", "gst", "gstin"),
+        "ssn" to listOf("ssn", "socialsecurity"),
+        "drivinglicense" to listOf("drivinglicense", "drivinglicence", "drivinglicensenumber"),
+        "vehiclenumber" to listOf("vehiclenumber", "vehicle", "numberplate"),
+        "securityquestion" to listOf("securityquestion"),
+        "securityanswer" to listOf("securityanswer"),
+        "linkedin" to listOf("linkedin"),
+        "github" to listOf("github"),
+        "twitter" to listOf("twitter"),
+        "instagram" to listOf("instagram"),
+        "facebook" to listOf("facebook"),
+        "telegram" to listOf("telegram"),
+        "discord" to listOf("discord"),
+        "skype" to listOf("skype"),
         ).forEach { (canon, names) -> names.forEach { n -> if (!m.containsKey(n)) m[n] = canon } }
     }
 
     fun normalizeFieldKey(raw: String): String {
         var clean = raw.trim().lowercase()
+        if (clean.trimEnd { it.isDigit() }.trim() == "number") return "number"
         clean = NORM_TOKEN_RX.replace(clean, "")
         clean = NORM_DIGITS_RX.replace(clean, "")
         clean = NORM_SEPS_RX.replace(clean, "")

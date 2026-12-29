@@ -110,7 +110,7 @@ class PageExportCoordinator(
         try {
             val userAgent = withContext(Dispatchers.Main) { webView.settings.userAgentString }
             val cookies = try {
-                CookieManager.getInstance().getCookie(pageUrl) ?: ""
+                com.onyx.browser.profiles.ProfileManager.foregroundCookies().getCookie(pageUrl) ?: ""
             } catch (_: Exception) { "" }
 
             val requestBuilder = Request.Builder()

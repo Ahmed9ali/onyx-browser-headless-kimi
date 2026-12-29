@@ -302,7 +302,7 @@ object DownloadHandler {
 
         val resolvedCookies = if (cookies.isNotBlank()) cookies else {
             try {
-                CookieManager.getInstance().getCookie(effectiveUrl) ?: ""
+                com.onyx.browser.profiles.ProfileManager.foregroundCookies().getCookie(effectiveUrl) ?: ""
             } catch (_: Exception) {
                 ""
             }
@@ -919,7 +919,7 @@ object DownloadHandler {
         val cleanFileName = sanitizeFileName(fileName)
         val resolvedCookies = if (cookies.isNotBlank()) cookies else {
             try {
-                CookieManager.getInstance().getCookie(url) ?: ""
+                com.onyx.browser.profiles.ProfileManager.foregroundCookies().getCookie(url) ?: ""
             } catch (_: Exception) {
                 ""
             }
@@ -995,7 +995,7 @@ object DownloadHandler {
         val downloaders = ExternalDownloaderHelper.getInstalledDownloaders(context, url, resolvedMime)
         val resolvedCookies = if (cookies.isNotBlank()) cookies else {
             try {
-                CookieManager.getInstance().getCookie(url) ?: ""
+                com.onyx.browser.profiles.ProfileManager.foregroundCookies().getCookie(url) ?: ""
             } catch (_: Exception) {
                 ""
             }

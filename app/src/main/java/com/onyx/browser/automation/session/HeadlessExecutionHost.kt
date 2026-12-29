@@ -1,5 +1,10 @@
 package com.onyx.browser.automation.session
 
+import com.onyx.browser.profiles.BrowserProfile
+import com.onyx.browser.profiles.ProfileManager
+import com.onyx.browser.web.bridge.ChallengeFrameGuard
+import com.onyx.browser.web.bridge.ChromeEnvironmentBridge
+import com.onyx.browser.web.bridge.ShadowRootTracker
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -19,9 +24,6 @@ import android.widget.FrameLayout
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.onyx.browser.automation.AutomationEngine
-import com.onyx.browser.web.bridge.ChallengeFrameGuard
-import com.onyx.browser.web.bridge.ShadowRootTracker
 
 /**
  * One hidden WebView for one background session.
@@ -49,16 +51,24 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(parentView: ViewGroup?, userAgent: String?): WebView {
+    fun create(
+        parentView: ViewGroup?,
+        browserProfile: BrowserProfile?,
+        onDialog: (WebView?, String, String?, String?, JsResult?) -> Boolean,
+    ): WebView {
         val app = context.applicationContext
         val wv = HiddenWebView(app)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        if (browserProfile != null) {
+            // A saved profile must never fall back to the shared cookies, so a failure here fails the run.
+            ProfileManager.bind(wv, browserProfile)
+        } else if (ProfileManager.supported) {
             try {
-                ProfileStore.getInstance().getOrCreateProfile(safeId)
-                WebViewCompat.setProfile(wv, safeId)
-                profileName = safeId
+                val name = ProfileManager.temporaryName(safeId)
+                ProfileStore.getInstance().getOrCreateProfile(name)
+                WebViewCompat.setProfile(wv, name)
+                profileName = name
             } catch (e: Exception) {
-                Log.w(TAG, "profile for $safeId not available: ${e.message}")
+                Log.w(TAG, "temporary profile not available: ${e.message}")
             }
         }
         with(wv.settings) {
@@ -70,27 +80,21 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
             useWideViewPort = true
             loadWithOverviewMode = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            if (!userAgent.isNullOrBlank()) userAgentString = userAgent
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            try { WebViewCompat.addDocumentStartJavaScript(wv, ChallengeFrameGuard.wrap(ShadowRootTracker.SCRIPT), setOf("*")) }
-            catch (e: Exception) { Log.w(TAG, "shadow root tracker not installed: ${e.message}") }
+            browserProfile?.userAgent?.ifBlank { null }?.let { userAgentString = it }
         }
         wv.webViewClient = WebViewClient()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, ChallengeFrameGuard.wrap(ShadowRootTracker.SCRIPT), setOf("*"))
+            browserProfile?.fingerprint?.let {
+                WebViewCompat.addDocumentStartJavaScript(wv, ChromeEnvironmentBridge.scriptFor(it), setOf("*"))
+            }
+        }
         wv.webChromeClient = object : WebChromeClient() {
             // no Activity is available for dialogs: answer them the way a person who dismisses them would
-            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                if (!AutomationEngine.onPageDialog(view, "alert", message, null, result)) result?.confirm()
-                return true
-            }
-            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                if (!AutomationEngine.onPageDialog(view, "confirm", message, null, result)) result?.cancel()
-                return true
-            }
-            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
-                if (!AutomationEngine.onPageDialog(view, "prompt", message, defaultValue, result)) result?.cancel()
-                return true
-            }
+            override fun onJsBeforeUnload(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean { if (!onDialog(view, "unload", message, null, result)) result?.confirm(); return true }
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean { if (!onDialog(view, "alert", message, null, result)) result?.confirm(); return true }
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean { if (!onDialog(view, "confirm", message, null, result)) result?.cancel(); return true }
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean { if (!onDialog(view, "prompt", message, defaultValue, result)) result?.cancel(); return true }
             override fun onPermissionRequest(request: PermissionRequest?) { request?.deny() }
             override fun onShowFileChooser(webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean {
                 filePathCallback?.onReceiveValue(null); return true
@@ -192,6 +196,13 @@ class HeadlessExecutionHost(private val context: Context, sessionId: String) {
     fun dispose() {
         val wv = webView ?: return
         webView = null
+        if (profileName != null) {
+            try {
+                val temp = WebViewCompat.getProfile(wv)
+                temp.cookieManager.removeAllCookies(null)
+                temp.webStorage.deleteAllData()
+            } catch (e: Exception) { Log.w(TAG, "temporary profile not cleared: ${e.message}") }
+        }
         try { wv.stopLoading() } catch (_: Exception) {}
         try { parent?.removeView(wv) } catch (_: Exception) {}
         parent = null

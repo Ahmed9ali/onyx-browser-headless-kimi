@@ -65,6 +65,11 @@ Single source of truth for Onyx Browser capabilities and status.
 - `[x]` **Tab Groups & Idle Tab Auto-Archive**: Named, color-coded tab groups (`TabGroupItem`, `TabGroupDao`, Room v9 `MIGRATION_8_9`) with horizontal group filter chips, collapsible group section headers, in-group `+` tab creation, 8-color group editor, ungrouping, and full group closure with batch undo. Inactive background tabs exceeding the configurable auto-archive threshold (Never, 1 day, 3 days, 7 days [default], 14 days, or 30 days; configurable in the Tab Switcher and Settings > Accessibility & Gestures) are automatically hibernated and moved to **Archived Tabs** (`ArchivedTabsBottomSheet`) with one-tap restore, Restore All, and Close All with undo.
 - `[x]` **RAM-Aware LRU WebView Pool (`TabCoordinator`)**: Scales live WebViews (3–5) by device memory class, hibernating inactive tabs to disk (or memory for incognito) and responding to `onTrimMemory`.
 - `[x]` **Popup & Window Integrity**: User-gesture gated `onCreateWindow`, accurate `window.close()` tab targeting, transient popup retirement on download/intent handoff, and adjacent tab selection on close.
+- `[x]` **Swipe-to-Switch Tabs (`TabSwipeController`)**: Swipe sideways on the address bar to move to the next / previous tab of the current mode (normal or incognito). The bar follows the finger, slides out on a long or fast swipe, the new tab's bar and page slide in from the opposite side; a short swipe or the first / last tab springs back. Disabled while the address field is being edited.
+- `[x]` **Pull-to-Refresh circle**: The refresh circle slides out from under the address bar (its offsets are measured from the page layout's own top), snaps back or refreshes on release, and is reset when a pull is abandoned.
+- `[x]` **Automation: Refresh Page step**: "Refresh Page" in Add Step / Function (and "+ Refresh" while recording) reloads the page and waits for it before the next step.
+- `[x]` **Automation: data groups on the script screen**: Groups that fit the script's fields (by name, else by their entries) are ticked for a new script; the others sit in a collapsible "Other data groups" section. A group named like a field ("referral code") supplies that field whatever type its lines were guessed as.
+- `[x]` **Automation: tick / untick steps** are named "Tick: <label>" / "Untick: <label>"; the tap that opens a collapsed section ("Referral Code (Optional)") is recorded as a click before the box inside it.
 - `[x]` **Omnibox, Clipboard & Scanner**: Low-latency multi-engine suggestions (`SearchSuggestionRepository`), custom search engines with keyword triggers, zero-toast Android 12+ lazy clipboard suggestions with eye-reveal toggle, voice search, reverse image search, and CameraX + ML Kit QR/barcode scanner.
 
 ---
@@ -78,16 +83,114 @@ Single source of truth for Onyx Browser capabilities and status.
 
 ---
 
-## 7. Automation
-
-- `[-]` **Background Script Sessions**: Headless-mode script launch, per-session status/log history, Stop/Retry/Remove controls, hidden WebView watch mode, WebView profile isolation where supported, and FIFO queueing. Execution is intentionally serialized because the current `AutomationEngine` is a singleton; true parallel execution requires moving all engine state into independent instances.
-
-## 8. UI & Theming
+## 7. UI & Theming
 
 - `[x]` **Jetpack Compose & Material 3 (`OnyxTheme`)**: Compose UI across settings, hubs (Bookmarks, History, Downloads, UserScripts), menus, and dialogs with dynamic accent color, `tonalElevation = 0.dp` neutral surfaces, Light/Dark/AMOLED themes, Force Dark Web Contents, Top/Bottom address bar placement, scroll auto-hide, 76dp pull-to-refresh, drag-to-reorder homepage shortcuts, and adaptive launcher icons.
 
 ---
 
-## 9. Roadmap
+## 8. Roadmap
 
 - `[-]` **WebGL Shader Compatibility**: Ongoing polyfills for complex WebGL shaders on older mobile GPUs.
+
+## Round 5 notes
+- Recorder v42: rows of a country / dial-code list tapped inside a child frame (Zomato login) are dropped at the top page, including button-style rows; a collapsed section's header tap is recorded as a click and the box it opens is recorded when it takes focus.
+- A country-code picker offering one country is a choice, not a field.
+- Wheel pickers: the hidden-input date shortcut is skipped on Huawei and switched off after one failed write.
+- Data groups: a group named with a small typo of a script field ("referral code" vs "refferal code") serves that field; groups auto-picked for a script are saved when it is run, not only when Save is pressed.
+- Tabs: links opened from other apps no longer join the group of the tab last visited; single tabs reorder in the tab switcher (smaller merge zone).
+
+## Round 6 notes
+- Frames the document-start script cannot reach (about:srcdoc / about:blank written by script, with shadow DOM inside) get the recorder and executor placed by the parent page every 0.7 s (same-origin only).
+- Wheels moved by a CSS transform (Huawei) are driven by slow real finger drags from the first move; scripted touches are not probed on them.
+- A custom select whose caption sits in front of it ("Birth year") is typed from that caption; the year tapped in its list is not a second step.
+- A list that opens in the page flow right next to its trigger is a dropdown (grouped React/div selects). The row already chosen counts as a value of the list.
+
+## Round 7 notes
+- Huawei-type wheels (old wheel module): a closed-loop controller drives the wheel from the page's own date text: it waits until nothing moves (the picture lags the text by about a second), reads the text, sizes the next real drag from what the last drag did, and shrinks the drag after an overshoot. It hands over to the older logic when the text does not follow the drags.
+- Choice steps are checked after the page script says ok: the control is read again (executor call "shown"); if it still shows other text the pick is repeated, then made with a real tap on the open list; a pick that cannot be confirmed is reported as skipped instead of finished. A failed pick writes the markup it faced to the log ("[run] diag ...").
+- Recorder: a focus that a tap just opened (a collapsed section) is no longer swallowed because of an unrelated earlier tap.
+
+### Round 8 notes (dropdowns, pickers, wheels)
+
+- **Recording a custom dropdown:** a box that was already on screen before the control was tapped (a standing multi-select, a tips box) is not
+  taken for its list, and a list drawn inside the control's own wrapper is read as a list.
+- **Floating labels:** a label drawn over an empty box counts as the box itself (one step, no extra "click the label" step).
+- **Multi-pick sheets (Cancel / Set):** a pick is proven by the row's own tick; a ticked row is never clicked again.
+- **A picker that opens as a new page:** replay notices the page change, picks the row on the new page and waits for the form to come back
+  (`AutomationEngine.pickOnListPage`).
+- **Wheels:** a column list longer than its window is never scrolled inside it, and every drag starts on the wheel.
+
+### Round 10 notes
+
+- **Page popups** (`alert`, `confirm`, `prompt`, "leave page?") no longer stall a replay. They are answered at once, as answered while recording
+  (OK when nothing was recorded; a prompt gets the typed text, else its default, else "test"), also for 10 s after the run for delayed popups.
+  While recording, the app shows its own dialog and stores the answer on the step that opened it.
+- **A popup closed by tapping outside it** records a "Close popup" click, only when that tap really removed the full-screen layer.
+- **Verification / SMS / e-mail code boxes** (also 验证码 and other languages) are `otp`: the run asks the person for the code.
+- **Dates:** the "Date (not birth)" type is gone. Every date box is `dob`, `dob2`, `dob3`, and each takes its own value (see Round 11). A date-and-time box takes the time
+  written in the dataset (`15/06/1995 14:30`), else a random one. Scripts saved with the old type are converted when loaded.
+- **Setup Run** lists each missing dataset with the numbers of the steps that need it.
+- A one-country picker that already shows the wanted code is no longer reported as a failed pick.
+- After a value is picked and its list is gone, later taps are not treated as taps inside that list.
+
+### Round 9 notes
+
+- **A box is recorded only when it is tapped.** A box the page focuses by itself (the email box of a popup, the next page of a sign-up, a section
+  that just opened) is not a step until the person taps it.
+- **Drawn shapes:** each clickable shape inside an `<svg>` is its own step; a wrapper holding several clickable things is not one control.
+- **One-country code pickers** are a choice as soon as their list opens.
+- **Country search:** the name is written in the language and script whose country names appear on the page (Simplified or Traditional Chinese,
+  Russian, ...), and the search waits for late results.
+- **Field types added:** Father Name, Mother Name, Referral Code, Promo / Coupon Code, ID Number, Passport Number, Nationality, Date (not birth).
+  A date whose own words say it is something else (target / start / appointment...) is made up for the run, not read from My Data.
+- **"Button (click only)"** in the type picker turns a recorded field into a plain tap.
+- **Data groups:** a group made after a script was saved is ticked for it if nothing ticked serves that field; a script that needs no data shows
+  its groups collapsed; Setup Run says "Picking data…" while the choice is being made.
+
+### Round 11 notes
+
+- **One value per date box:** `dob2` / `dob3` use their own dataset when there is one; otherwise they take the next value of the `dob` dataset
+  (each value used counts as used). Only when `dob` has no value left is the first one repeated.
+- **Message dialogs:** a heading, a message and a button bar are not the rows of a list. Their buttons record as clicks, and an outside tap that
+  closes the dialog is a step even right after the button that opened it.
+- **A picker that redraws itself** (a new element replaces the control, the list sits inside the surrounding box) is followed, and the taps after
+  the list closes are steps again.
+- **One-country picker:** replay reads the dial code from the whole option, not only from the country name, so an unchanged "+27" is a success.
+- **Masked phone boxes** that hold fewer digits than the dataset number count as filled when the box is full (phone types only).
+
+### Round 12 notes
+
+- **Country shown as its dial code** (`+27` after picking "South Africa") passes the engine's "what does the control show" check.
+- **A masked phone box** that takes fewer digits than the data, or writes its own dial code in front, counts as filled (phone types only).
+- **Day / month / year** drop-downs in a long form are date parts. A card or document expiry box is not a date of birth.
+- **Colour, slider and time** boxes keep the picked value on the step. **File boxes** record no step (a script cannot choose a file).
+- Switches, tick boxes, radios and pressed / not pressed buttons are never treated as drop-downs; tree menus record every tap.
+- **Not replayed as such:** double click, right click, click-and-hold (replayed as one tap), drag and drop, drawing, text selection, hover menus.
+- `tools/automation-tests/fixtures/practicelab.html` is the practice page these are tested on.
+
+### Round 13 notes
+- A 2nd / 3rd / 4th box of any type with no dataset of its own ("phone3", "phone4") takes the next value of the plain dataset, one per box; it is no longer reported as missing.
+- An Email/Mobile box is served by e-mail or phone data. Beside a country-code box the phone data is ticked first.
+- A verification-code step with nothing to type asks for the code instead of being skipped.
+- A code box with no id or name is found again by its caption when the page changes above it (a captcha appearing after "Send code").
+- A drop-down counts as picked when the control shows one part of the row ("High Priority" of "High Priority priority-high").
+- A search-type drop-down is cleared before a pick, and a filter that finds nothing for the whole value is retried with its first words. The replay never types into another control's search box.
+- (Changed in round 14: fields are named by their detected type again.)
+- The address bar offers the copied item only when the latest copy is a link. On Android 12+ this uses the system's own classification (the text is not read); a copy the system has not classified is not offered.
+
+### Round 14 notes
+- A recorded field is named by its detected type ("Phone Input"); the page's own words are used only when no type is detected.
+- A list of country names beside a phone box is Country, not Country Code. A drop-down with no label is named by its prompt option ("Platform").
+- A search box whose list opens on focus is focused before the pick, and nothing is dragged while the box says its list is closed.
+- A confirm popup after a pick ("Use BOTSWANA") is not the list redrawn: its button is a click step of its own, matched at replay by the value just picked.
+- Deleting a drop-down step ends its list session, so the next pick records it again.
+
+### Round 15 notes (recorder v53)
+
+- A list whose option values are numbers is a dial-code list only when it sits beside the phone box and is not labelled as a country list.
+- A box labelled Phone / Mobile is a phone box even when its `name` says username. A search box is skipped only while a picker is really open.
+- Six unnamed narrow boxes under an "OTP / verification" heading are one Verification Code step.
+- A second e-mail / phone box right after the first is "Confirm" only when it says so or repeats the same placeholder and label.
+- Many more field types (number, time, age, card, bank, work, education, social accounts and more), detected from the box's own words and listed in "Pick a type". Typing in the name box filters that list. They are filled only from data of their own name; a time with no data is made up.
+- Page waiting: up to 45 s for a page that is not ready and 25 s for real work (requests, changes); a "loading" element with nothing happening for 5 s is ignored. A replay step looks for its element for 15 s, or up to 25 s while the page is still busy.

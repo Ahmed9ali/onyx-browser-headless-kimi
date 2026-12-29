@@ -1,5 +1,10 @@
 package com.onyx.browser.automation
 
+import kotlinx.coroutines.CancellationException
+import com.onyx.browser.automation.email.EmailVerificationHandler
+import com.onyx.browser.automation.email.MailTmProvider
+import com.onyx.browser.automation.email.OtpResult
+import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
@@ -12,14 +17,6 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import com.onyx.browser.automation.email.EmailErrorKind
-import com.onyx.browser.automation.email.EmailProviderException
-import com.onyx.browser.automation.email.EmailVerificationHandler
-import com.onyx.browser.automation.email.MailTmProvider
-import com.onyx.browser.automation.email.OtpResult
-import com.onyx.browser.automation.email.VerificationDomainAllowlist
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -33,10 +30,11 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,13 +85,26 @@ class AutomationAsyncBridge {
     }
 }
 
-object AutomationEngine {
-    private const val TAG = "AutomationEngine"
-    private const val HUD_VIEW_TAG = "ddg_automation_hud_overlay"
-    private const val ASYNC_BRIDGE_NAME = "AutomationAsync"
-    private const val MAX_WAIT_MS = 300_000L
-    private const val PAGE_READY_TIMEOUT_MS = 20_000L
-    private const val PAGE_READY_POST_MS = 1_000L
+/** The visible browser's engine: the one the HUD, the omnibar and the tabs talk to. */
+object AutomationEngine : AutomationEngineInstance()
+
+/**
+ * All run state lives in an instance, so each background session owns its own engine (job, WebView, bridges, pause state)
+ * and cannot take over, stop or report the result of another run.
+ */
+open class AutomationEngineInstance {
+    private companion object {
+        private const val TAG = "AutomationEngine"
+        private const val HUD_VIEW_TAG = "ddg_automation_hud_overlay"
+        private const val ASYNC_BRIDGE_NAME = "AutomationAsync"
+        private const val MAX_WAIT_MS = 300_000L
+        private const val PAGE_READY_TIMEOUT_MS = 45_000L   // only a page that is really not ready waits this long
+        private const val PAGE_READY_POST_MS = 1_000L
+        private const val ASK_ME = "@ask"
+        private const val STEP_FAIL_WAIT_MS = 2_500L
+        private const val FRAME_PREFIX = "@@frame:"
+        private const val FRAME_SUFFIX = "@@"
+    }
 
     private val DYNAMIC_FIELDS = setOf("email", "emailmobile", "confirmemail", "phone", "confirmphone", "username", "otp", "country", "countrycode", "dob", "dobyear", "dobmonth", "dobday",
         "fathername", "mothername", "referralcode", "promocode", "idnumber", "passportnumber")
@@ -101,7 +112,6 @@ object AutomationEngine {
     // Picker-style controls that must always be recorded as Field steps, never as ClickNext.
     private val FORCE_FIELD_TYPES = setOf("country", "countrycode", "currency", "state", "dob", "dobyear", "dobmonth", "dobday")
     /** Types the recorder knows but FieldTypeMapper may not: they are kept as they are instead of becoming "Assign". */
-    private const val ASK_ME = "@ask"
     private val PASS_THROUGH_TYPES = setOf("website", "company", "choice", "checkbox")
 
     private var currentWebView: WeakReference<WebView>? = null
@@ -116,7 +126,6 @@ object AutomationEngine {
     } catch (_: Exception) { false }
 
     private fun visibleWebView(): WebView? {
-        ownedSessionWebView?.let { return it }
         knownWebViews.removeAll { it.get() == null }
         val cur = currentWebView?.get()
         if (cur != null && isReallyVisible(cur)) return cur
@@ -188,7 +197,6 @@ object AutomationEngine {
     private fun fidOf(raw: String): String { val f = sanitizeString(raw, 60); return fidAlias[f] ?: f }
     // dropdown-type fields: one control = one step, however often it is opened
     /** How long a failing step is given before it is skipped and the run goes on with the next step. */
-    private const val STEP_FAIL_WAIT_MS = 2_500L
     private val DD_TYPES = setOf("country", "countrycode", "state", "city", "currency")
     private val ONCE_PER_PAGE = setOf("country", "countrycode", "currency")
     private val stepPage = HashMap<String, String>()   // step.id -> the page (without #fragment) it was recorded on
@@ -243,53 +251,14 @@ object AutomationEngine {
     private var currentProfile: ActiveAutomationProfile? = null
 
     var onAutomationFinished: ((Int) -> Unit)? = null
+
+    // ---- background sessions (only set on a session's own instance) ----
+    internal var headless = false
+    internal var onSessionState: ((AutomationState) -> Unit)? = null
+    internal var onSessionStatus: ((String) -> Unit)? = null
+    internal var onSessionProgress: ((Int, Int) -> Unit)? = null
+    private var testMail: EmailVerificationHandler? = null
     var onDataExhaustedAction: ((String) -> Unit)? = null
-
-    // ---- background (headless) sessions: the engine drives ONE hidden WebView and the visible tabs must not take it over
-    internal var onOwnedSessionStateChanged: ((AutomationState) -> Unit)? = null
-    internal var onOwnedSessionStatusChanged: ((String) -> Unit)? = null
-    internal var onOwnedSessionProgressChanged: ((Int, Int) -> Unit)? = null
-    private var ownedSessionWebView: WebView? = null
-    private var previousWebViewBeforeOwnedSession: WeakReference<WebView>? = null
-
-    /** True (and the person is told) while a background session owns the engine. */
-    private fun busyWithBackgroundRun(context: Context? = appContext): Boolean {
-        if (ownedSessionWebView == null) return false
-        Toast.makeText(context, "A background session is running. Stop it in the Automation Dashboard first.", Toast.LENGTH_LONG).show()
-        return true
-    }
-
-    internal fun attachOwnedSessionWebView(webView: WebView) {
-        previousWebViewBeforeOwnedSession = currentWebView
-        ownedSessionWebView = webView
-        currentWebView = WeakReference(webView)
-        hudMode = HudMode.Hidden
-        hudVisible = false
-        try {
-            webView.addJavascriptInterface(
-                AutomationBridge(
-                    tabId = null,
-                    onFieldsDetectedCallback = { json, tabId -> onFieldsDetected(json, tabId) },
-                    onPageScannedCallback = { _, _ -> },
-                    onFillCompletedCallback = { _, _ -> },
-                    onStepSettledCallback = { _, _ -> },
-                    onElementRecordedCallback = { _, _ -> },
-                ),
-                "AutomationBridge",
-            )
-            webView.addJavascriptInterface(asyncBridge, ASYNC_BRIDGE_NAME)
-        } catch (e: Exception) {
-            Log.e(TAG, "attachOwnedSessionWebView bridge failed: ${e.message}")
-        }
-    }
-
-    internal fun detachOwnedSessionWebView(webView: WebView?) {
-        if (webView != null && currentWebView?.get() === webView) {
-            currentWebView = activeTabId?.let { webViewByTab[it] } ?: previousWebViewBeforeOwnedSession?.takeIf { it.get() != null }
-        }
-        previousWebViewBeforeOwnedSession = null
-        ownedSessionWebView = null
-    }
 
     fun getAsyncBridge(): AutomationAsyncBridge = asyncBridge
 
@@ -311,14 +280,14 @@ object AutomationEngine {
         _state.postValue(newState)
         hudState = newState
         if (newState == AutomationState.COMPLETED) replayEndedAt = System.currentTimeMillis()
-        if (newState != AutomationState.IDLE && ownedSessionWebView == null) hudVisible = true
-        onOwnedSessionStateChanged?.invoke(newState)
+        if (newState != AutomationState.IDLE) hudVisible = true
+        onSessionState?.invoke(newState)
     }
 
     private fun updateStatus(msg: String) {
         _statusMessage.postValue(msg)
         hudStatus = msg
-        onOwnedSessionStatusChanged?.invoke(msg)
+        onSessionStatus?.invoke(msg)
         Log.d(TAG, "Status: $msg")
     }
 
@@ -327,7 +296,7 @@ object AutomationEngine {
         _totalTargetCount.postValue(total)
         hudCompleted = done
         hudTotal = total
-        onOwnedSessionProgressChanged?.invoke(done, total)
+        onSessionProgress?.invoke(done, total)
     }
 
     private fun checkRecorderHealth(webView: WebView) {
@@ -340,7 +309,7 @@ object AutomationEngine {
     fun attachWebView(webView: WebView, tabId: String? = null) {
         Log.d(TAG, "attachWebView tabId=$tabId")
         // a tab attached in the background must NOT become the active one (acks, polling and recording follow the active tab)
-        if (ownedSessionWebView == null && (tabId == null || activeTabId == null || activeTabId == tabId || currentWebView?.get() == null)) currentWebView = WeakReference(webView)
+        if (tabId == null || activeTabId == null || activeTabId == tabId || currentWebView?.get() == null) currentWebView = WeakReference(webView)
         knownWebViews.removeAll { it.get() == null || it.get() === webView }
         knownWebViews.add(WeakReference(webView))
         if (tabId != null) { if (activeTabId == null) activeTabId = tabId; webViewByTab[tabId] = WeakReference(webView) }
@@ -360,9 +329,9 @@ object AutomationEngine {
             Log.e(TAG, "attachBridge failed: ${e.message}")
         }
 
-        if (ownedSessionWebView == null) mountHudOverlayIfNeeded(webView)
+        mountHudOverlayIfNeeded(webView)
 
-        val config = if (ownedSessionWebView == null) pendingBrowserConfig else null
+        val config = pendingBrowserConfig
         if (config != null) {
             pendingBrowserConfig = null
             Log.d(TAG, "attachWebView: consuming pendingBrowserConfig (script=${config.script?.name})")
@@ -381,15 +350,26 @@ object AutomationEngine {
         }
     }
 
+    /** Binds this instance to the hidden page of a background session. No HUD, no recorder, no tab tracking. */
+    internal fun attachHeadless(webView: WebView) {
+        headless = true
+        currentWebView = WeakReference(webView)
+        webView.addJavascriptInterface(
+            AutomationBridge(null, { json, id -> onFieldsDetected(json, id) }, { _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }),
+            "AutomationBridge",
+        )
+        webView.addJavascriptInterface(asyncBridge, ASYNC_BRIDGE_NAME)
+    }
+
     fun detachWebView() {
         Log.d(TAG, "detachWebView")
-        if (ownedSessionWebView == null) currentWebView = null
+        currentWebView = null
         _detectedFieldCount.postValue(0)
     }
 
     fun onPageFinished(webView: WebView) {
         // the page that just finished loading in a visible WebView is the one the person is using
-        if (ownedSessionWebView == null && currentWebView?.get() !== webView && isReallyVisible(webView)) currentWebView = WeakReference(webView)
+        if (currentWebView?.get() !== webView && isReallyVisible(webView)) currentWebView = WeakReference(webView)
         if (hudMode == HudMode.Recording && hudRecordingPhase == RecordingPhase.Capturing) {
             loadRecorder()?.let { js ->
                 webView.evaluateJavascript(js) { Log.d(TAG, "Recorder injected onPageFinished") }
@@ -477,7 +457,6 @@ object AutomationEngine {
     fun updateRunRepeat(count: Int) { hudRunRepeatCount = count.coerceIn(1, 999) }
 
     fun launchScriptFromList(script0: AutomationScript, context: Context, repeatCount: Int = 1) {
-        if (busyWithBackgroundRun(context)) return
         scope.launch {
             val picked = withContext(Dispatchers.Default) { suggestGroupsFor(script0, context) }
             if (picked !== script0) AutomationScriptRepository.saveScript(picked)
@@ -577,12 +556,10 @@ object AutomationEngine {
     fun scriptNeedsData(script: AutomationScript): Boolean = script.steps.any { st ->
         if (st.kind != StepKind.Field || st.customValue.isNotBlank()) return@any false
         val base = VaultRepository.splitOrdinal(st.fieldType).first
-        !(base.endsWith("checkbox") || base == "choice" || (usesTestMail(script) && suppliedByTestMail(base.lowercase())))
+        !(base.endsWith("checkbox") || base == "choice")
     }
 
     fun startSelectedScriptRun() {
-        if (busyWithBackgroundRun()) return
-        closeTestMail()
         val script = hudSelectedScript ?: return
         if (hudSelectedGroups.isEmpty() && scriptNeedsData(script)) {
             Toast.makeText(appContext, "Select a recurring data group first", Toast.LENGTH_SHORT).show()
@@ -652,10 +629,11 @@ object AutomationEngine {
 
     fun stopAutomation() {
         resumePoint = null
-        closeTestMail()
         Log.d(TAG, "stopAutomation")
         automationJob?.cancel()
         removeExecutorScript()
+        VaultRepository.releaseReservations(this)
+        closeTestMail()
         fireDialogContinuation?.cancel()
         fireDialogContinuation = null
         otpContinuation?.cancel(); otpContinuation = null; hudOtpPrompt = null
@@ -735,6 +713,7 @@ object AutomationEngine {
         }
         // No date of birth in My Data and no default chosen: one adult date for the whole run (day / month / year boxes agree)
         if (VaultRepository.splitOrdinal(looksLike).first.startsWith("dob")) return runDob(VaultRepository.splitOrdinal(looksLike).second)
+        if (VaultRepository.splitOrdinal(looksLike).first == "time") return "%02d:%02d".format(java.util.Locale.US, Random.nextInt(9, 19), Random.nextInt(0, 12) * 5)
         return ""
     }
 
@@ -773,8 +752,6 @@ object AutomationEngine {
     // ------------------------------------------------------------------------------------------------------------
 
     // A step recorded inside an iframe keeps the frame hostname in front of its CSS selector: "@@frame:host@@css".
-    private const val FRAME_PREFIX = "@@frame:"
-    private const val FRAME_SUFFIX = "@@"
 
     private fun frameHostOf(step: RecordedStep): String? {
         val s = step.cssSelector
@@ -1168,72 +1145,6 @@ object AutomationEngine {
     /** steps skipped during the current run, shown when it finishes */
     private val runSkipNotes = ArrayList<String>()
 
-    // ---- temporary e-mail (script toggle "Temporary e-mail (Mail.tm)")
-    private var testMail: EmailVerificationHandler? = null
-    private const val MAIL_CODE_TIMEOUT_MS = 120_000L
-
-    private fun baseOf(fieldType: String): String = VaultRepository.splitOrdinal(fieldType).first.lowercase()
-
-    /** The inbox is only used when the script types an e-mail address somewhere: without that nothing can ever arrive in it. */
-    private fun usesTestMail(script: AutomationScript): Boolean = script.tempEmail && script.steps.any {
-        it.kind == StepKind.Field && it.customValue.isBlank() && baseOf(it.fieldType).startsWith("email")
-    }
-
-    /** Data types the inbox supplies, so My Data needs no entry for them and none is ticked as used. */
-    private fun suppliedByTestMail(base: String): Boolean = base.startsWith("email") || base == "confirmemail" || base == "otp"
-
-    private fun closeTestMail() {
-        val old = testMail ?: return
-        testMail = null
-        CoroutineScope(Dispatchers.IO).launch { try { old.close() } catch (_: Exception) {} }
-    }
-
-    /** A new inbox for this run cycle. False = the script needs one and it could not be created (the run must not go on). */
-    private suspend fun openTestMail(script: AutomationScript): Boolean {
-        closeTestMail()
-        if (!usesTestMail(script)) return true
-        updateStatus("Creating a temporary e-mail inbox...")
-        val handler = EmailVerificationHandler(MailTmProvider(), VerificationDomainAllowlist(emptyList()), { Log.d(TAG, it) })
-        return try {
-            val address = handler.createInbox()
-            testMail = handler
-            updateStatus("Temporary e-mail: $address")
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "temporary e-mail failed: ${e.message}")
-            updateStatus("Temporary e-mail could not be created: ${e.message}")
-            false
-        }
-    }
-
-    /** Waits for a message that holds ONE readable code; welcome mails and the like are passed over. null = no code in time. */
-    private suspend fun awaitMailCode(mail: EmailVerificationHandler): String? {
-        updateStatus("Waiting for the code in ${mail.address}...")
-        val deadline = SystemClock.elapsedRealtime() + MAIL_CODE_TIMEOUT_MS
-        while (true) {
-            val left = deadline - SystemClock.elapsedRealtime()
-            if (left <= 0) break
-            try {
-                val found = mail.extractOtp(mail.awaitMessage(left))
-                if (found is OtpResult.Found) return found.code
-                updateStatus("A message without a readable code arrived, waiting for the next one...")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: EmailProviderException) {
-                Log.w(TAG, "temporary e-mail: ${e.kind} ${e.message}")
-                if (e.kind == EmailErrorKind.TIMEOUT || e.kind == EmailErrorKind.INBOX_UNAVAILABLE) break
-                delay(3_000)   // a network hiccup or rate limit: keep trying until the deadline
-            } catch (e: Exception) {
-                Log.w(TAG, "temporary e-mail: ${e.message}")
-                delay(3_000)
-            }
-        }
-        updateStatus("No code arrived in ${mail.address}")
-        return null
-    }
-
     private suspend fun runScriptExecution(
         script: AutomationScript,
         config: AutomationConfig,
@@ -1275,16 +1186,17 @@ object AutomationEngine {
                 slotOf[i] = slot
                 // day / month / year selects of one date all draw from ONE entry of the "dob" (2nd date: "dob2") pool
                 val pool = if (base == "dobyear" || base == "dobmonth" || base == "dobday") "dob" + (if (ord > 1) ord.toString() else "") else slot
-                if (!CONFIRM_OF.containsKey(base) && !(usesTestMail(script) && suppliedByTestMail(base))) needs[pool] = 1   // a confirm box repeats its e-mail / phone / password: no data of its own
+                if (!CONFIRM_OF.containsKey(base) && !(script.tempEmail && (base == "otp" || base.startsWith("email")))) needs[pool] = 1   // a confirm box repeats its e-mail / phone / password: no data of its own
             }
             // a script with nothing to type from a dataset (only choices / clicks) runs with an empty profile
             val firstProfile = if (rp != null) rp.activeProfile
-            else if (needs.isEmpty()) VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs)
+            else if (needs.isEmpty()) VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs, owner = this)
                 ?: ActiveAutomationProfile(consumed = emptyMap(), fields = emptyMap())
-            else VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs)
+            else VaultRepository.acquireMergedProfile(config.groupNames, config.mode, needs, owner = this)
             if (firstProfile == null) {
                 updateStatus("All selected recurring groups are empty or used.")
                 _dataExhaustedState.postValue(true)
+                VaultRepository.releaseReservations(this)
                 updateState(AutomationState.WAITING_DATA_EXHAUSTED)
                 return
             }
@@ -1314,12 +1226,10 @@ object AutomationEngine {
             ensureExecutor(webView)
             markDoc(webView)
 
-            if (rp == null || (testMail == null && usesTestMail(script))) {
-                if (!openTestMail(script)) {
-                    updateState(AutomationState.ERROR)
-                    removeExecutorScript()
-                    return
-                }
+            if (script.tempEmail && (rp == null || testMail == null) && !openTestMail(script)) {
+                updateState(AutomationState.ERROR)
+                VaultRepository.releaseReservations(this)
+                return
             }
 
             var lastError = ""
@@ -1373,25 +1283,17 @@ object AutomationEngine {
                         // a code step asks the person when it was recorded so, and also when no data holds a code for it (a step whose
                         // type was changed to "OTP" by hand, or an older script): a run must not skip the box in silence
                         val isCode = VaultRepository.splitOrdinal(step.fieldType).first == "otp"
-                        val mail = testMail
-                        // the inbox wins over My Data; a fixed value typed into the step still wins over the inbox
-                        val fromMail: String? = when {
-                            mail == null -> null
-                            isCode && (step.customValue.isBlank() || step.customValue == ASK_ME) -> awaitMailCode(mail)
-                            step.customValue.isBlank() && (stBase.startsWith("email") || stBase == "confirmemail") -> mail.address
-                            else -> null
+                        val fromMail = testMailValue(step, stBase)
+                        if (isCode && fromMail == null && headless && (step.customValue.isBlank() || step.customValue == ASK_ME) &&
+                            (step.customValue == ASK_ME || resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx]).isBlank())) {
+                            updateStatus("This step needs a code typed by a person. Run the script visibly.")
+                            updateState(AutomationState.ERROR)
+                            VaultRepository.releaseReservations(this)
+                            return
                         }
-                        val asksCode = fromMail == null && isCode && (step.customValue == ASK_ME ||
-                            (step.customValue.isBlank() && (mail != null || resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx]).isBlank())))
+                        val asksCode = isCode && fromMail == null && (step.customValue == ASK_ME ||
+                            (step.customValue.isBlank() && resolveFieldValue(step, activeProfile, defaultProfile, slotOf[stepIdx]).isBlank()))
                         val valToFill = if (asksCode) {
-                            if (ownedSessionWebView != null) {
-                                // nobody can type into a background run: fail it with the reason instead of waiting for ever
-                                updateStatus("This step needs a verification code and none is available. Run the script visibly, or use a temporary e-mail.")
-                                closeTestMail()
-                                updateState(AutomationState.ERROR)
-                                removeExecutorScript()
-                                return
-                            }
                             updateStatus("Waiting for the verification code...")
                             Log.d(TAG, "field step ${stepIdx + 1}: asking the person for the verification code")
                             awaitOtp(step.displayLabel) ?: run {
@@ -1441,7 +1343,7 @@ object AutomationEngine {
                     StepKind.DeleteCookies -> {
                         updateState(AutomationState.CLEARING_DATA)
                         updateStatus("Deleting site data...")
-                        if (onShowFireDialog != null && ownedSessionWebView == null) {
+                        if (onShowFireDialog != null) {
                             try {
                                 suspendCancellableCoroutine<Unit> { cont ->
                                     fireDialogContinuation = cont
@@ -1498,10 +1400,11 @@ object AutomationEngine {
                                     val loopGroups = config.groupNames.filter { gn ->
                                         VaultRepository.getGroup(gn)?.let { g -> g.entries.any { !it.used && it.value.isNotBlank() && VaultRepository.effectiveType(it, g.name) in pools } } == true
                                     }
-                                    val next = if (loopGroups.isEmpty()) null else VaultRepository.acquireMergedProfile(loopGroups, config.mode, pools.associateWith { 1 })
+                                    val next = if (loopGroups.isEmpty()) null else VaultRepository.acquireMergedProfile(loopGroups, config.mode, pools.associateWith { 1 }, owner = this)
                                     if (next == null) {
                                         updateStatus("Loop stopped: not enough data for round ${done + 1}.")
                                         _dataExhaustedState.postValue(true)
+                VaultRepository.releaseReservations(this)
                                         updateState(AutomationState.WAITING_DATA_EXHAUSTED)
                                         return
                                     }
@@ -1607,8 +1510,8 @@ object AutomationEngine {
             }
 
             resumePoint = null
-            val fromInbox = usesTestMail(script)
-            VaultRepository.markProfileUsed(activeProfile) { fromInbox && suppliedByTestMail(it) }
+            if (script.openVerifyLink) openVerificationLink(webView, script)
+            VaultRepository.markProfileUsed(activeProfile)
             completed++
             hudCompleted = completed
             updateProgress(completed, config.targetRepeatCount)
@@ -1617,6 +1520,7 @@ object AutomationEngine {
         }
 
         closeTestMail()
+        VaultRepository.releaseReservations(this)
         updateState(AutomationState.COMPLETED)
         updateStatus("Finished $completed / ${config.targetRepeatCount}" +
             if (runSkipNotes.isNotEmpty()) " - skipped ${runSkipNotes.size} step(s): " + runSkipNotes.joinToString("; ").take(160) else "")
@@ -1630,9 +1534,10 @@ object AutomationEngine {
         val targetUri = if (config.targetUrl.startsWith("http")) config.targetUrl else "https://${config.targetUrl}"
         var isFirst = true
         while (hudCompleted < config.targetRepeatCount && scope.isActive) {
-            val activeProfile = VaultRepository.acquireMergedProfile(config.groupNames, config.mode)
+            val activeProfile = VaultRepository.acquireMergedProfile(config.groupNames, config.mode, owner = this)
             if (activeProfile == null) {
                 _dataExhaustedState.postValue(true)
+                VaultRepository.releaseReservations(this)
                 updateState(AutomationState.WAITING_DATA_EXHAUSTED)
                 return
             }
@@ -1755,9 +1660,8 @@ object AutomationEngine {
         hudGroupName = config.groupNames.joinToString(", ")
         updateProgress(0, config.targetRepeatCount)
         updateState(AutomationState.NAVIGATING)
-        hudMode = if (ownedSessionWebView == null) HudMode.Running else HudMode.Hidden
-        hudVisible = ownedSessionWebView == null
-        closeTestMail()
+        hudMode = HudMode.Running
+        hudVisible = true
         _captchaState.postValue(false)
         _dataExhaustedState.postValue(false)
         val webView = currentWebView?.get()
@@ -1766,7 +1670,7 @@ object AutomationEngine {
             updateStatus("Waiting for browser tab...")
             return
         }
-        if (webView !== ownedSessionWebView) mountHudOverlayIfNeeded(webView)
+        mountHudOverlayIfNeeded(webView)
         automationJob?.cancel()
         webView.evaluateJavascript("try { window.__automation_active = true; } catch(_) {}", null)
         automationJob = scope.launch {
@@ -1779,14 +1683,94 @@ object AutomationEngine {
         }
     }
 
+    private fun cookiesOf(webView: WebView): CookieManager =
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.getProfile(webView).cookieManager
+        else CookieManager.getInstance()
+
+    private fun storageOf(webView: WebView): WebStorage =
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.getProfile(webView).webStorage
+        else WebStorage.getInstance()
+
+    // ---- temporary e-mail (Mail.tm) ----
+    private fun closeTestMail() {
+        val old = testMail ?: return
+        testMail = null
+        CoroutineScope(Dispatchers.IO).launch { try { old.close() } catch (_: Exception) {} }
+    }
+
+    /** false = the script needs a mail address and none could be created (service down or hourly limit reached). */
+    private suspend fun openTestMail(script: AutomationScript): Boolean {
+        closeTestMail()
+        val wanted = script.openVerifyLink || script.steps.any {
+            val b = VaultRepository.splitOrdinal(it.fieldType).first.lowercase()
+            it.kind == StepKind.Field && (b == "otp" || b.startsWith("email"))
+        }
+        if (!wanted) return true
+        updateStatus("Creating a temporary e-mail inbox...")
+        val host = script.host.removePrefix("www.")
+        val handler = EmailVerificationHandler(MailTmProvider(), VerificationDomainAllowlist(listOf(host)), { Log.d(TAG, it) })
+        return try {
+            val address = handler.createInbox()
+            testMail = handler
+            updateStatus("Temporary e-mail: $address")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            updateStatus("Stopped: no temporary e-mail. ${e.message}")
+            false
+        }
+    }
+
+    /** The inbox address for an e-mail box, the received code for an "otp" box; null = not a mail field. */
+    private suspend fun testMailValue(step: RecordedStep, base: String): String? {
+        val mail = testMail ?: return null
+        if (step.customValue.isNotBlank() && step.customValue != ASK_ME) return null
+        val b = base.lowercase()
+        if (b.startsWith("email")) return mail.address
+        if (b != "otp") return null
+        updateStatus("Waiting for the code in ${mail.address}...")
+        return try {
+            (mail.extractOtp(mail.awaitMessage(90_000L)) as? OtpResult.Found)?.code.also {
+                if (it == null) updateStatus("A message arrived, but no single code could be read from it")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            updateStatus("No code: ${e.message}")
+            null
+        }
+    }
+
+    /** Opens the link from the verification mail, only when it points at the script's own site. */
+    private suspend fun openVerificationLink(webView: WebView, script: AutomationScript) {
+        val mail = testMail ?: return
+        updateStatus("Waiting for the verification link...")
+        try {
+            when (val link = mail.extractVerificationLink(mail.awaitMessage(90_000L))) {
+                is EmailVerificationHandler.LinkResult.Allowed -> {
+                    markDoc(webView)
+                    webView.loadUrl(link.url)
+                    delay(500)
+                    waitForPageReady(webView)
+                    updateStatus("Verification link opened")
+                }
+                is EmailVerificationHandler.LinkResult.NeedsApproval ->
+                    updateStatus("Link not opened: it does not point at ${script.host}")
+                EmailVerificationHandler.LinkResult.None -> updateStatus("The message has no link")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            updateStatus("No verification link: ${e.message}")
+        }
+    }
+
     private fun clearTabData(webView: WebView) {
         try {
             val url = webView.url.orEmpty()
             if (url.isNotBlank()) {
-                val profile = if (webView === ownedSessionWebView && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                    try { WebViewCompat.getProfile(webView) } catch (_: Exception) { null }
-                } else null
-                val cm = profile?.cookieManager ?: CookieManager.getInstance()
+                val cm = cookiesOf(webView)
                 val host = try { android.net.Uri.parse(url).host.orEmpty() } catch (_: Exception) { "" }
                 // the host and every parent domain ("a.b.example.com" -> ".b.example.com", ".example.com"): logins often live on the parent
                 val domains = ArrayList<String>()
@@ -1808,7 +1792,7 @@ object AutomationEngine {
                 try {
                     val uri = android.net.Uri.parse(url)
                     val origin = uri.scheme + "://" + uri.host + (if (uri.port > 0) ":" + uri.port else "")
-                    (profile?.webStorage ?: WebStorage.getInstance()).deleteOrigin(origin)
+                    storageOf(webView).deleteOrigin(origin)
                 } catch (_: Exception) {}
             }
             webView.clearCache(true); webView.clearFormData(); webView.clearHistory()
@@ -1828,9 +1812,9 @@ object AutomationEngine {
     private fun clearAllData(webView: WebView) {
         try {
             webView.clearCache(true); webView.clearHistory(); webView.clearFormData()
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
+            cookiesOf(webView).removeAllCookies(null)
+            cookiesOf(webView).flush()
+            storageOf(webView).deleteAllData()
             webView.evaluateJavascript("""
                 (function() {
                     try { localStorage.clear(); } catch(_) {}
@@ -1904,8 +1888,8 @@ object AutomationEngine {
         // requests still in flight (data for a list, hydration): counted from the first probe on
         "if(!w.__ddgNet){w.__ddgNet={n:0,t:now};try{var _f=w.fetch;if(_f)w.fetch=function(){var o=w.__ddgNet;o.n++;o.t=Date.now();var pr=_f.apply(this,arguments);try{pr.then(function(){o.n=Math.max(0,o.n-1);o.t=Date.now();},function(){o.n=Math.max(0,o.n-1);o.t=Date.now();});}catch(e){o.n=Math.max(0,o.n-1);}return pr;};" +
             "var _x=w.XMLHttpRequest&&w.XMLHttpRequest.prototype.send;if(_x)w.XMLHttpRequest.prototype.send=function(){var o=w.__ddgNet;o.n++;o.t=Date.now();this.addEventListener('loadend',function(){o.n=Math.max(0,o.n-1);o.t=Date.now();});return _x.apply(this,arguments);};}catch(e){}}" +
-        "var busy=false;" +
-        (if (checkBusy) "try{var _o=w.__ddgNet;if(_o&&_o.n>0&&(now-_o.t)<6000)busy=true;}catch(e){}try{var q=document.querySelectorAll('[aria-busy=\"true\"],[role=progressbar],[class*=spinner i],[class*=loader i],[class*=loading i],[class*=skeleton i]');" +
+        "var busy=false,netBusy=false;" +
+        (if (checkBusy) "try{var _o=w.__ddgNet;if(_o&&_o.n>0&&(now-_o.t)<6000){busy=true;netBusy=true;}}catch(e){}try{var q=document.querySelectorAll('[aria-busy=\"true\"],[role=progressbar],[class*=spinner i],[class*=loader i],[class*=loading i],[class*=skeleton i]');" +
             "for(var i=0;i<30&&i<q.length&&!busy;i++){var r=q[i].getBoundingClientRect(),cs=getComputedStyle(q[i]);" +
             "if(r.width>24&&r.height>24&&cs.visibility!=='hidden'&&cs.display!=='none'&&cs.opacity!=='0'&&q[i].offsetParent!==null){busy=true;break;}}}catch(e){}" else "") +
         // a blank / not-yet-rendered page (SPA still booting) is NOT ready: wait for real content
@@ -1913,7 +1897,8 @@ object AutomationEngine {
         "if(!content)return 'wait';" +
         "if(document.readyState==='loading')return 'wait';" +
         "if(document.readyState!=='complete')return 'interactive';" +
-        "if(busy)return 'busy';" +
+        // a "loading" element with no request running and nothing changing for 5 s is decoration, not work: do not sit it out
+        "if(busy&&(netBusy||(now-w.__ddgLast)<5000))return 'busy';" +
         "return ((now-w.__ddgLast)>=" + quietMs + ")?'ok':'loaded';"
 
     /**
@@ -1932,7 +1917,7 @@ object AutomationEngine {
         while (waited < maxMs && scope.isActive) {
             val progress = withContext(Dispatchers.Main) { webView.progress }
             val state = try {
-                evaluateJsSuspend(webView, "return (function(){" + readyProbeJs(quietMs, checkBusy && waited < 12_000L) + "})();", 2500L).trim('"')
+                evaluateJsSuspend(webView, "return (function(){" + readyProbeJs(quietMs, checkBusy && waited < 30_000L) + "})();", 2500L).trim('"')
             } catch (_: Exception) { "wait" }
             val now = System.currentTimeMillis()
             if (state == "ok" && progress >= 100) {
@@ -1945,7 +1930,7 @@ object AutomationEngine {
                 return
             }
             // an almost empty page (image / canvas only) that the browser says is loaded
-            if (state == "wait" && progress >= 100 && waited >= 6_000L) {
+            if (state == "wait" && progress >= 100 && waited >= 10_000L) {
                 Log.d(TAG, "Page usable: loaded but little content, waited=${waited}ms")
                 return
             }
@@ -1953,7 +1938,7 @@ object AutomationEngine {
                 if (loadedSince == 0L) loadedSince = now
                 // "loaded": content is there but the page keeps changing (ticker / ads): short grace period.
                 // "busy": a spinner / skeleton / request is really running: wait much longer before giving up.
-                val grace = if (state == "busy") 10_000L else if (progress >= 100) 2_500L else 4_000L
+                val grace = if (state == "busy") 25_000L else if (progress >= 100) 2_500L else 4_000L
                 if (now - loadedSince >= grace) {
                     Log.d(TAG, "Page usable: progress=$progress state=$state waited=${waited}ms (grace ${grace}ms)")
                     return
@@ -2007,7 +1992,7 @@ object AutomationEngine {
             Toast.makeText(appContext, "Recording cancelled", Toast.LENGTH_SHORT).show()
         }
         activeTabId = tabId
-        if (ownedSessionWebView == null) webViewByTab[tabId]?.get()?.let { currentWebView = WeakReference(it) }
+        webViewByTab[tabId]?.get()?.let { currentWebView = WeakReference(it) }
         _detectedFieldCount.postValue(0)
     }
 
@@ -2029,7 +2014,6 @@ object AutomationEngine {
     }
 
     fun onOmnibarBotIconClicked() {
-        if (busyWithBackgroundRun()) return
         when (hudMode) {
             HudMode.Recording -> return
             HudMode.Running -> { visibleWebView()?.let { mountHudOverlayIfNeeded(it); hudVisible = true } }
@@ -2070,7 +2054,6 @@ object AutomationEngine {
     }
 
     fun startRecording() {
-        if (busyWithBackgroundRun()) return
         Log.d(TAG, "startRecording called. Current mode=$hudMode")
         clearPendingSession(); fidAlias.clear(); stepOrigin.clear(); stepPage.clear(); lastDdBase = ""   // a new recording never inherits a pending dropdown
         if (hudMode == HudMode.Recording) {
@@ -2401,7 +2384,12 @@ object AutomationEngine {
                 val prevSame = prev != null && VaultRepository.splitOrdinal(prev.fieldType).first == basePlain
                 val words = listOf(obj.optString("displayLabel"), obj.optString("placeholder"), obj.optString("ariaLabel"), name).joinToString(" ")
                 val saysConfirm = Regex("(confirm|re-?\\s?enter|re-?\\s?type|repeat|verify|again)", RegexOption.IGNORE_CASE).containsMatchIn(words)
-                if (saysConfirm || prevSame) "confirm$basePlain" else basePlain
+                // without such words, the box right after one of the same type is a confirm box only when it is that box REPEATED:
+                // "Current password" then "New password", or a second phone box with its own caption, are not
+                val repeated = prevSame && prev != null && prev.placeholder.trim().equals(obj.optString("placeholder").trim(), true) &&
+                    prev.ariaLabel.trim().equals(obj.optString("ariaLabel").trim(), true)
+                val newOrOld = Regex("\\b(new|current|old)\\b", RegexOption.IGNORE_CASE).containsMatchIn(words)
+                if (saysConfirm || (repeated && !newOrOld)) "confirm$basePlain" else basePlain
             } else basePlain
             // A second field of the same type on this page becomes "dob2", "email2"...: it has its own data pool.
             val sameBefore = if (plainType.isBlank()) 0 else hudRecordedSteps.count {
@@ -2505,6 +2493,9 @@ object AutomationEngine {
     /** "Expertise Beginner Intermediate Expert" (a drop-down's whole text) -> "Expertise". */
     private fun choiceLabel(obj: JSONObject, chosen: String, full: Boolean = false): String {
         var l = obj.optString("displayLabel", "").replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_-]+"), " ").trim()
+        // "Choose Select your super hero's" -> "Choose super hero's"
+        val bare = l.replace(Regex("^(please\\s+)?(select|choose|pick)\\s+((your|the|a|an)\\s+)?", RegexOption.IGNORE_CASE), "")
+        if (bare.length >= 3) l = bare.replaceFirstChar { it.uppercase() }
         l = l.replace(Regex("^(ddl|drp|cmb|sel|lst|txt|chk)\\s+", RegexOption.IGNORE_CASE), "").replaceFirstChar { it.uppercase() }
         if (chosen.isNotBlank()) {
             val idx = l.indexOf(chosen, ignoreCase = true)
@@ -2556,7 +2547,6 @@ object AutomationEngine {
      */
     fun onPageDialog(webView: android.webkit.WebView?, kind: String, message: String?, defaultValue: String?, result: android.webkit.JsResult?): Boolean {
         if (result == null) return false
-        if (ownedSessionWebView != null && webView !== ownedSessionWebView) return false
         val replaying = hudState !in setOf(AutomationState.IDLE, AutomationState.PAUSED, AutomationState.COMPLETED, AutomationState.ERROR) ||
             (hudState == AutomationState.COMPLETED && System.currentTimeMillis() - replayEndedAt < 10_000L)
         if (replaying) {
@@ -2669,6 +2659,7 @@ object AutomationEngine {
     } catch (e: Exception) { null }
 
     private fun mountHudOverlayIfNeeded(webView: WebView, retry: Int = 0) {
+        if (headless) return
         val parent = webView.parent as? ViewGroup
         if (parent == null) {
             if (retry < 10) {

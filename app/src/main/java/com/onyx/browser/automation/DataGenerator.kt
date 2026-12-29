@@ -46,6 +46,11 @@ object DataGenerator {
         GenType("city", "City"),
         GenType("zip", "Zip / postal code"),
         GenType("otp", "Number code"),
+        GenType("number", "Number"),
+        GenType("amount", "Amount"),
+        GenType("quantity", "Quantity"),
+        GenType("age", "Age"),
+        GenType("time", "Time"),
         GenType("text", "Random words"),
     )
 
@@ -159,6 +164,11 @@ object DataGenerator {
         "city" -> pick(CITIES)
         "zip" -> digits(a.toIntOrNull() ?: 6)
         "otp" -> digits(a.toIntOrNull() ?: 6, firstNonZero = false)
+        "number" -> int(1, 9999).toString()
+        "amount" -> (int(1, 200) * 50).toString()
+        "quantity" -> int(1, 10).toString()
+        "age" -> int(18, 60).toString()
+        "time" -> "%02d:%02d".format(java.util.Locale.US, int(9, 18), int(0, 11) * 5)
         else -> pick(WORDS) + " " + pick(WORDS)
     }
 

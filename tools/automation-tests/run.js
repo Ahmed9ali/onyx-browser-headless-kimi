@@ -900,7 +900,7 @@ test("R12 lab: a CVV box keeps its own step next to a radio group", async ({ ope
   await labTaps(p, ["#pay-cvv", "[value=UPI]", "#pay-pin"]);
   await p.wait(900);
   need(sim.steps[1] && sim.steps[1].label === "Method", JSON.stringify(sim.steps.map(s => s.label)));
-  await labFin(p, sim, ["unknown", "choice=UPI", "unknown"]);
+  await labFin(p, sim, ["cardCvv", "choice=UPI", "unknown"]);
 });
 test("R12 lab: a tree menu and a tick-box drop-down record every tap, and replay", async ({ open, sim }) => {
   const p = await open("practicelab.html");
@@ -955,13 +955,12 @@ test("R12 lab: masked phone with its own dial code, and a card expiry that is no
   const p = await open("practicelab.html");
   await labTaps(p, ["#more-fields [name=mmyy]", "#masked"]);
   await p.wait(900);
-  await labFin(p, sim, ["unknown", "phone"]);
+  await labFin(p, sim, ["cardExpiry", "phone"]);
   const r = await open("practicelab.html", { exec: true });
   await labFill(r, { css: "#masked", type: "phone", label: "Masked mobile" }, "9876543210");
   await r.close();
 });
 
-run(T, process.argv[2]);
 
 // ---- R13 ----
 test("R13 mrd: a one-row searchable country list, the control shows only the dial code", async ({ open }) => {
@@ -1046,3 +1045,32 @@ test("R14 letcode: a deleted select step can be recorded again by picking again"
   need(sim.steps.length === 1 && sim.steps[0].value === "Country5", JSON.stringify(sim.steps) + " " + sim.log.join(";"));
   await p.close();
 });
+
+// ---- R15 ----
+const firstType = async (p, sim, sel) => { const n = sim.steps.length; await p.tap(sel); await p.wait(900); const s = sim.steps[n]; await p.page.evaluate(() => document.activeElement && document.activeElement.blur()); await p.wait(200); return s ? s.type : "(not recorded)"; };
+test("R15 letcode / swissquote: a fruit list and a country list with numbers as values are not dial codes; a real dial list still is", async ({ open, sim }) => {
+  const p = await open("r15select.html");
+  const got = [await firstType(p, sim, "#fruits"), await firstType(p, sim, "#ddlCountries"), await firstType(p, sim, "#dial")];
+  need(got[0] !== "countryCode" && got[1] === "country" && got[2] === "countryCode", JSON.stringify(got));
+  await p.close();
+});
+test("R15 dexcaptcha / bybit: a search box is recorded, a Mobile box is a phone, the new field types are told apart", async ({ open, sim }) => {
+  const p = await open("r15fields.html");
+  const want = { u: "website", s: "search", mob: "phone", n: "number", t: "time", card: "cardNumber", cvv: "cardCvv", upi: "upiId", age: "age", occ: "occupation", li: "linkedin", mid: "middleName", pan: "taxId", acc: "bankAccount", apt: "apartment" };
+  const bad = [];
+  for (const id of Object.keys(want)) { const got = await firstType(p, sim, "#" + id); if (got !== want[id]) bad.push(id + " -> " + got); }
+  need(!bad.length, bad.join(", "));
+  await p.close();
+});
+test("R15 zomato: six unnamed code boxes under 'OTP Verification' are one Verification Code step, filled box by box", async ({ open, sim }) => {
+  let p = await open("r15otp.html");
+  await p.tap(".b"); await p.wait(900);
+  need(sim.steps.length === 1 && sim.steps[0].type === "otp", JSON.stringify(sim.summary()));
+  const css = sim.steps[0].css;
+  await p.close();
+  p = await open("r15otp.html", { exec: true });
+  const r = await p.exec("fill", { id: "", css, fieldType: "otp", wanted: "482913", tag: "input", hints: ["Verification Code"] });
+  need(r.ok && await p.page.evaluate(() => [...document.querySelectorAll(".b")].map(i => i.value).join("")) === "482913", JSON.stringify(r));
+  await p.close();
+});
+run(T, process.argv[2]);

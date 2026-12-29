@@ -419,10 +419,10 @@ internal class TabGridDragState(
     internal companion object {
         const val DRAG_CARD_SCALE = 0.88f
         const val DRAG_CARD_MERGE_SCALE = 0.80f
-        const val GROUP_MERGE_ZONE_FRACTION = 0.46f
-        const val TAB_MERGE_ZONE_FRACTION = 0.43f
+        const val GROUP_MERGE_ZONE_FRACTION = 0.34f
+        const val TAB_MERGE_ZONE_FRACTION = 0.27f
         const val SWAP_DWELL_MS = 160L
-        const val MERGEABLE_SWAP_DWELL_MS = 340L
+        const val MERGEABLE_SWAP_DWELL_MS = 220L
     }
 
     // ── edge auto-scroll ────────────────────────────────────────────────────

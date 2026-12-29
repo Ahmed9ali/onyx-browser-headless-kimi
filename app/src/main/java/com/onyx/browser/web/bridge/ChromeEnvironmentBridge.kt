@@ -16,7 +16,14 @@ package com.onyx.browser.web.bridge
  */
 object ChromeEnvironmentBridge {
 
-    val SCRIPT: String = """
+    /** The page script with no profile: per-page-load randomising, as before. */
+    val SCRIPT: String get() = scriptFor(null)
+
+    /** With a profile fingerprint the same hooks report that profile's stable values instead. */
+    fun scriptFor(fingerprint: com.onyx.browser.profiles.Fingerprint?): String =
+        TEMPLATE.replace("__ONYX_PROFILE_FP__", fingerprint?.toJson()?.toString() ?: "null")
+
+    private val TEMPLATE: String = """
         (function() {
             try {
                 var host = (location.hostname || '').toLowerCase();
@@ -300,19 +307,22 @@ object ChromeEnvironmentBridge {
                         }
                     } catch (_) {}
 
+                    var profileFp = __ONYX_PROFILE_FP__;
+
                     // ── 9. Language Fingerprint Protection (Document-Start) ─────────────
                     try {
                         var protectLang = true;
                         if (window.OnyxShieldBridge && typeof window.OnyxShieldBridge.isFingerprintLangActive === 'function') {
                             protectLang = window.OnyxShieldBridge.isFingerprintLangActive(host);
                         }
+                        if (profileFp) protectLang = true;
                         if (protectLang) {
                             Object.defineProperty(navigator, 'language', {
-                                get: makeNative(function() { return 'en-US'; }, 'get language'),
+                                get: makeNative(function() { return profileFp ? profileFp.languages[0] : 'en-US'; }, 'get language'),
                                 configurable: true
                             });
                             Object.defineProperty(navigator, 'languages', {
-                                get: makeNative(function() { return ['en-US', 'en']; }, 'get languages'),
+                                get: makeNative(function() { return profileFp ? profileFp.languages.slice() : ['en-US', 'en']; }, 'get languages'),
                                 configurable: true
                             });
                         }
@@ -324,12 +334,13 @@ object ChromeEnvironmentBridge {
                         if (window.OnyxShieldBridge && typeof window.OnyxShieldBridge.isFingerprintProtectionActive === 'function') {
                             protectFp = window.OnyxShieldBridge.isFingerprintProtectionActive(host);
                         }
+                        if (profileFp) protectFp = true;
                         if (protectFp && !window.__onyxFpInstalled) {
                             window.__onyxFpInstalled = true;
 
                             // Per-page-load seed: deterministic within the same document load,
                             // newly randomized on every page reload and across first-party domains.
-                            var fpSeed = ((Math.random() * 0x7FFFFFFE) | 0) + 1;
+                            var fpSeed = profileFp ? profileFp.seed : ((Math.random() * 0x7FFFFFFE) | 0) + 1;
                             var hostHash = 2166136261;
                             for (var hi = 0; hi < host.length; hi++) {
                                 hostHash ^= host.charCodeAt(hi);
@@ -347,8 +358,8 @@ object ChromeEnvironmentBridge {
 
                             // 10a. Hardware Concurrency & Device Memory Farbling
                             var hwPool = [4, 6, 8, 12];
-                            var farbledCores = hwPool[(hostHash + (fpSeed & 0xFF)) % hwPool.length];
-                            var farbledMem = hwPool[((hostHash >>> 4) + (fpSeed & 0xFF)) % hwPool.length];
+                            var farbledCores = profileFp ? profileFp.cores : hwPool[(hostHash + (fpSeed & 0xFF)) % hwPool.length];
+                            var farbledMem = profileFp ? profileFp.memory : hwPool[((hostHash >>> 4) + (fpSeed & 0xFF)) % hwPool.length];
                             try {
                                 Object.defineProperty(navigator, 'hardwareConcurrency', {
                                     get: makeNative(function() { return farbledCores; }, 'get hardwareConcurrency'),
@@ -499,6 +510,9 @@ object ChromeEnvironmentBridge {
                                         var jitter = ((fpSeed % 7) + 1) * 1e-5;
                                         proto.getParameter = makeNative(function(pname) {
                                             var res = origGetParameter.apply(this, arguments);
+                                            // UNMASKED_VENDOR_WEBGL / UNMASKED_RENDERER_WEBGL
+                                            if (profileFp && res && pname === 0x9245) return profileFp.gpuVendor;
+                                            if (profileFp && res && pname === 0x9246) return profileFp.gpuRenderer;
                                             try {
                                                 // ALIASED_LINE_WIDTH_RANGE (0x846E) or ALIASED_POINT_SIZE_RANGE (0x846D)
                                                 if ((pname === 0x846E || pname === 0x846D) && res && res.length === 2) {

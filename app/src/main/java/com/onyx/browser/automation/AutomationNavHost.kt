@@ -32,6 +32,7 @@ import com.onyx.browser.R.drawable
 val VarelaRound: FontFamily = FontFamily.Default
 
 sealed interface AutomationScreen {
+    object Sessions : AutomationScreen
     object Home : AutomationScreen
     object MyData : AutomationScreen
     
@@ -42,7 +43,6 @@ sealed interface AutomationScreen {
     data class GroupDetail(val groupName: String) : AutomationScreen
     
     object MyScripts : AutomationScreen
-    object Sessions : AutomationScreen
     data class ScriptDetail(val scriptId: String) : AutomationScreen
     
     object CreateAutomation : AutomationScreen
@@ -66,6 +66,7 @@ fun AutomationNavHost(
         BackHandler {
             when (current) {
                 AutomationScreen.Home -> onBack()
+                AutomationScreen.Sessions -> current = AutomationScreen.Home
                 AutomationScreen.MyData -> current = AutomationScreen.Home
                 is AutomationScreen.GroupDetail -> current = AutomationScreen.MyData
                 
@@ -74,7 +75,6 @@ fun AutomationNavHost(
                 is AutomationScreen.GenerateData -> current = AutomationScreen.AddData((current as AutomationScreen.GenerateData).type)
                 
                 AutomationScreen.MyScripts -> current = AutomationScreen.Home
-                AutomationScreen.Sessions -> current = AutomationScreen.Home
                 is AutomationScreen.ScriptDetail -> current = AutomationScreen.MyScripts
                 
                 AutomationScreen.CreateAutomation -> current = AutomationScreen.Home
@@ -98,6 +98,10 @@ fun AutomationNavHost(
                 onViewLogsClick = { current = AutomationScreen.Sessions },
             )
 
+            AutomationScreen.Sessions -> AutomationSessionsScreen(
+                onBack = { current = AutomationScreen.Home },
+                onOpenScript = { current = AutomationScreen.ScriptDetail(it) },
+            )
             AutomationScreen.MyData -> MyDataScreen(
                 onBack = { current = AutomationScreen.Home },
                 onAddClick = { type -> current = AutomationScreen.AddData(type) },
@@ -132,11 +136,6 @@ fun AutomationNavHost(
             is AutomationScreen.GroupDetail -> GroupDetailScreen(
                 groupName = screen.groupName,
                 onBack = { current = AutomationScreen.MyData },
-            )
-
-            AutomationScreen.Sessions -> AutomationSessionsScreen(
-                onBack = { current = AutomationScreen.Home },
-                onOpenScript = { current = AutomationScreen.ScriptDetail(it) },
             )
 
             AutomationScreen.MyScripts -> MyScriptsScreen(

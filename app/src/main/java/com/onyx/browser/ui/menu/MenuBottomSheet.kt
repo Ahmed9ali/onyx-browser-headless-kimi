@@ -612,18 +612,6 @@ fun BrowserFloatingMenuLayout(
                                 .verticalScroll(scrollState)
                                 .padding(top = 8.dp, bottom = 10.dp)
                         ) {
-                            // Optional compact update banner row
-                            if (cachedUpdate != null) {
-                                CompactHighlightRow(
-                                    iconRes = R.drawable.ic_refresh,
-                                    title = stringResource(R.string.update_available),
-                                    badge = cachedUpdate.tagName,
-                                    onClick = onUpdateClick,
-                                    testTag = "menu_update_row"
-                                )
-                                PopupSectionDivider(dividerColor)
-                            }
-
                             // ── Section 1: Tabs & Groups ──
                             PopupMenuRow(
                                 imageVector = Icons.Default.Add,
@@ -853,6 +841,16 @@ fun BrowserFloatingMenuLayout(
                                     onClick = onSetDefaultBrowserClick
                                 )
                             }
+
+                            val profilesContext = androidx.compose.ui.platform.LocalContext.current
+                            PopupMenuRow(
+                                iconRes = R.drawable.ic_settings,
+                                title = "Profiles",
+                                iconTint = iconTint,
+                                labelColor = labelColor,
+                                testTag = "menu_profiles",
+                                onClick = { profilesContext.startActivity(Intent(profilesContext, com.onyx.browser.profiles.ProfilesActivity::class.java)) }
+                            )
 
                             PopupMenuRow(
                                 iconRes = R.drawable.ic_settings,

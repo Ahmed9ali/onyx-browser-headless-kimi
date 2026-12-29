@@ -68,8 +68,8 @@ open class BrowserWebViewClient(
     @Volatile
     private var isMainFrameDocumentLoaded: Boolean = false
 
-    private fun checkAndBreakRedirectLoop(view: WebView?, url: String): Boolean =
-        externalNavigationHandler.checkAndBreakRedirectLoop(view, url)
+    private fun checkAndBreakRedirectLoop(view: WebView?, url: String, fromPageStart: Boolean = false): Boolean =
+        externalNavigationHandler.checkAndBreakRedirectLoop(view, url, fromPageStart = fromPageStart)
 
     internal fun isMetaDomain(domain: String): Boolean =
         PrivacyUrlSanitizer.isMetaDomain(domain)
@@ -772,7 +772,8 @@ open class BrowserWebViewClient(
                             sourceUrl = currentPageUrl.ifBlank { cleaned },
                             resourceType = AdBlockEngine.RESOURCE_TYPE_MAIN_FRAME
                         )
-                        if (!nativeRewrite.isNullOrBlank()) {
+                        // A query-only rewrite must keep scheme/host/port; never navigate to a mangled origin.
+                        if (!nativeRewrite.isNullOrBlank() && PrivacyUrlSanitizer.hasSameOrigin(cleaned, nativeRewrite)) {
                             cleaned = nativeRewrite
                         }
                     }
@@ -783,7 +784,8 @@ open class BrowserWebViewClient(
                     }
                 }
                 if (cleaned != url) {
-                    view?.post { view.loadUrl(cleaned) }
+                    externalNavigationHandler.uncountNavigation(url)
+                    postMainFrameLoad(view, url, cleaned)
                     return true
                 }
             }
@@ -798,7 +800,8 @@ open class BrowserWebViewClient(
                     } else {
                         canonical
                     }
-                    view?.post { view.loadUrl(finalCanonical) }
+                    externalNavigationHandler.uncountNavigation(url)
+                    postMainFrameLoad(view, url, finalCanonical)
                     return true
                 }
             }
@@ -811,7 +814,8 @@ open class BrowserWebViewClient(
                     upgradedUrls.add(url)
                     upgradedUrls.add(normalizedUrl)
                     val httpsUrl = url.replaceFirst("http://", "https://")
-                    view?.post { view.loadUrl(httpsUrl) }
+                    externalNavigationHandler.uncountNavigation(url)
+                    postMainFrameLoad(view, url, httpsUrl)
                     return true
                 }
             }
@@ -970,8 +974,27 @@ open class BrowserWebViewClient(
                 }
             }
             true
-        } catch (_: Throwable) {
-            true
+        } catch (t: Throwable) {
+            // Never swallow a web navigation because of an internal error: returning true here cancels the
+            // load and leaves a blank page with the progress bar running. Only external schemes stay consumed.
+            android.util.Log.w("BrowserWebViewClient", "handleUrlLoading failed for ${uri.scheme}", t)
+            val s = uri.scheme?.lowercase()
+            !(s == "http" || s == "https")
+        }
+    }
+
+    /**
+     * Re-issues a main-frame navigation that shouldOverrideUrlLoading cancelled and replaced
+     * (tracking clean-up, AMP, http->https). The post is dropped when the page has meanwhile
+     * started another navigation, so a stale replacement can never cancel a newer one.
+     */
+    private fun postMainFrameLoad(view: WebView?, cancelledUrl: String, replacement: String) {
+        if (view == null) return
+        view.post {
+            val pending = (view as? BrowserWebView)?.pendingMainFrameUrl ?: pendingMainFrameUrl
+            if (pending == null || pending == cancelledUrl) {
+                view.loadUrl(replacement)
+            }
         }
     }
 
@@ -1153,7 +1176,7 @@ open class BrowserWebViewClient(
                 // Do not let data: or asset error pages overwrite the active URL or clear synthetic error state!
                 return
             }
-            if (checkAndBreakRedirectLoop(view, url)) {
+            if (checkAndBreakRedirectLoop(view, url, fromPageStart = true)) {
                 return
             }
             onyxWv?.pageBlockedCount = 0
@@ -1248,7 +1271,7 @@ open class BrowserWebViewClient(
             }
 
             if (!isAuthOrMeta) {
-                view?.evaluateJavascript(ChromeEnvironmentBridge.SCRIPT, null)
+                view?.evaluateJavascript(ChromeEnvironmentBridge.scriptFor((view as? BrowserWebView)?.browserProfile?.fingerprint), null)
                 val isAdBlockActiveForPage = preferences.isAdBlockEnabled && !preferences.isDomainWhitelisted(url)
                 view?.evaluateJavascript("window.__onyxAdBlockEnabled = $isAdBlockActiveForPage;", null)
                 if (isAdBlockActiveForPage) {
@@ -1653,7 +1676,7 @@ open class BrowserWebViewClient(
 
     private fun injectFingerprintProtection(view: WebView?) {
         view?.post {
-            try { view?.evaluateJavascript(ChromeEnvironmentBridge.SCRIPT, null) } catch (_: Throwable) {}
+            try { view?.evaluateJavascript(ChromeEnvironmentBridge.scriptFor((view as? BrowserWebView)?.browserProfile?.fingerprint), null) } catch (_: Throwable) {}
         }
     }
 

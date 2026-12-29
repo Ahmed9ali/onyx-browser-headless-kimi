@@ -57,10 +57,11 @@ fun ScriptDetailScreen(
             DataGroupSuggester.complete(originalScript.steps, VaultRepository.getRecurringGroups(), originalScript.groupNames, originalScript.knownGroups).toSet(),
         )
     }
+    var tempEmail by remember(scriptId) { mutableStateOf(originalScript.tempEmail) }
+    var openVerifyLink by remember(scriptId) { mutableStateOf(originalScript.openVerifyLink) }
     var showOtherGroups by remember(scriptId) { mutableStateOf(false) }
     var selectedDefaultGroup by remember(scriptId) { mutableStateOf(originalScript.defaultGroupName) }
     var humanize by remember(scriptId) { mutableStateOf(originalScript.humanize) }
-    var tempEmail by remember(scriptId) { mutableStateOf(originalScript.tempEmail) }
     var steps by remember(scriptId) { mutableStateOf(originalScript.steps) }
 
     var showAddStepDialog by remember { mutableStateOf(false) }
@@ -348,10 +349,19 @@ fun ScriptDetailScreen(
             Spacer(Modifier.height(8.dp))
             DdgSwitchRow(
                 title = "Temporary e-mail (Mail.tm)",
-                subtitle = "For sites you own or are allowed to test. Each run gets its own disposable inbox for e-mail boxes and \"otp\" codes. Mail.tm inboxes are limited here to 5 per hour.",
+                subtitle = "For sites you own or are allowed to test. Each pass gets its own inbox (5 per hour): e-mail boxes get its address, \"otp\" boxes get the code. The run stops if no inbox can be made.",
                 checked = tempEmail,
                 onCheckedChange = { tempEmail = it },
             )
+            if (tempEmail) {
+                Spacer(Modifier.height(8.dp))
+                DdgSwitchRow(
+                    title = "Open verification link",
+                    subtitle = "After the last step, open the link from the e-mail if it points at this script's site.",
+                    checked = openVerifyLink,
+                    onCheckedChange = { openVerifyLink = it },
+                )
+            }
             Spacer(Modifier.height(24.dp))
             Text(
                 "Web Skeleton Steps",
@@ -541,9 +551,11 @@ fun ScriptDetailScreen(
                         name = scriptName,
                         groupNames = selectedGroups.toList(),
                         knownGroups = VaultRepository.getRecurringGroups().map { it.name },
+                        headless = originalScript.headless,
+                        tempEmail = tempEmail,
+                        openVerifyLink = tempEmail && openVerifyLink,
                         defaultGroupName = selectedDefaultGroup,
                         humanize = humanize,
-                        tempEmail = tempEmail,
                         steps = steps,
                     )
                     AutomationScriptRepository.saveScript(updated)

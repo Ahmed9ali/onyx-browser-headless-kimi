@@ -216,7 +216,7 @@ private fun FieldTypePickerDialog(stepId: String, onDismiss: () -> Unit) {
             var customName by remember { mutableStateOf("") }
             var customFixed by remember { mutableStateOf("") }
             OutlinedTextField(value = customName, onValueChange = { customName = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Custom field name", fontFamily = VarelaRound, fontSize = 12.sp) }, shape = RoundedCornerShape(12.dp))
+                label = { Text("Search types / custom name", fontFamily = VarelaRound, fontSize = 12.sp) }, shape = RoundedCornerShape(12.dp))
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(value = customFixed, onValueChange = { customFixed = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Fixed value (blank = from My Data)", fontFamily = VarelaRound, fontSize = 12.sp) }, shape = RoundedCornerShape(12.dp))
@@ -227,7 +227,10 @@ private fun FieldTypePickerDialog(stepId: String, onDismiss: () -> Unit) {
             Text("Or pick a type", color = AutomationTheme.colors.text.secondary, fontFamily = VarelaRound, fontSize = 12.sp)
             Spacer(Modifier.height(4.dp))
             Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                FieldTypeMapper.assignOptions.forEach { opt ->
+                // typing above narrows the list; when nothing matches, the whole list stays (the words are a custom name)
+                val typed = customName.trim()
+                val matching = FieldTypeMapper.assignOptions.filter { it.label.contains(typed, ignoreCase = true) }
+                matching.ifEmpty { FieldTypeMapper.assignOptions }.forEach { opt ->
                     Text(opt.label, color = AutomationTheme.colors.text.primary, fontFamily = VarelaRound, fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().clickable { AutomationEngine.assignFieldTypeToStep(stepId, opt.canonical); onDismiss() }.padding(vertical = 10.dp))
                 }

@@ -1,5 +1,6 @@
 package com.onyx.browser.automation.session
 
+import com.onyx.browser.profiles.ProfileManager
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
@@ -31,7 +32,7 @@ object AutomationSessionManager {
 
     val registry = AutomationSessionRegistry()
 
-    private class Live(val script: AutomationScript, val repeat: Int) {
+    private class Live(val script: AutomationScript, val repeat: Int, val profileId: String?) {
         var engine: AutomationEngineCore? = null
         var host: HeadlessExecutionHost? = null
         var stopRequested = false
@@ -39,7 +40,7 @@ object AutomationSessionManager {
 
     private val live = HashMap<String, Live>()
     /** What a finished session ran, so "Retry" can start the same script again as a NEW session. */
-    private val history = HashMap<String, Pair<AutomationScript, Int>>()
+    private val history = HashMap<String, Triple<AutomationScript, Int, String?>>()
     private var appContext: Context? = null
     private var concurrencyManager: AutomationConcurrencyManager? = null
     private var topDecor: WeakReference<ViewGroup>? = null
@@ -85,8 +86,10 @@ object AutomationSessionManager {
 
     private fun concurrency(): AutomationConcurrencyManager {
         concurrencyManager?.let { return it }
-        // AutomationEngine is a singleton today; serializing sessions prevents cross-session state corruption.
-        return AutomationConcurrencyManager({ probe() }, 1).also { concurrencyManager = it }
+        // Without WebView profiles every session would share one cookie jar, so only one may run.
+        val saved = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getInt(KEY_MAX, AutomationConcurrencyManager.DEFAULT_LIMIT)
+        val limit = if (ProfileManager.supported) saved ?: AutomationConcurrencyManager.DEFAULT_LIMIT else 1
+        return AutomationConcurrencyManager({ probe() }, limit).also { concurrencyManager = it }
     }
 
     private fun probe(): AutomationConcurrencyManager.Resources {
@@ -107,34 +110,31 @@ object AutomationSessionManager {
     }
 
     /** Kept for API compatibility; the singleton engine currently permits one active session. */
-    @Suppress("UNUSED_PARAMETER")
     fun setMaxConcurrent(context: Context, value: Int) {
         appContext = context.applicationContext
-        // Keep the preference/API compatible while the shared engine supports one active execution only.
-        val v = 1
+        val v = if (ProfileManager.supported) value.coerceIn(1, AutomationConcurrencyManager.HARD_MAX) else 1
         concurrency().userLimit = v
         appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putInt(KEY_MAX, v)?.apply()
         while (true) { val next = concurrency().promote() ?: break; launch(next) }
     }
 
-    /** What the device can carry right now (memory, CPU), never above the user's limit. */
+    /** Null = it may run. Two runs in one saved profile would share a login and overwrite each other. */
+    private fun profileInUse(profileId: String?): Boolean = profileId != null && live.values.any { it.profileId == profileId }
+
     fun safeLimit(): Int = concurrency().safeLimit()
 
-    fun start(context: Context, script: AutomationScript, repeatCount: Int): String? {
+    fun start(context: Context, script: AutomationScript, repeatCount: Int, profileId: String? = null): String? {
         appContext = context.applicationContext
         (appContext as? Application)?.let { ensureTracking(it) }
         activityOf(context)?.window?.decorView?.let { topDecor = WeakReference(it as ViewGroup) }
         VaultRepository.init(context)
-        val visibleState = AutomationEngine.state.value
-        val visibleRunActive = visibleState != null && visibleState !in setOf(
-            AutomationState.IDLE,
-            AutomationState.COMPLETED,
-            AutomationState.ERROR,
-            AutomationState.WAITING_CAPTCHA_HUMAN,
-            AutomationState.WAITING_DATA_EXHAUSTED,
-        )
-        if (live.isEmpty() && (visibleRunActive || AutomationEngine.hudMode == HudMode.Recording)) {
-            Toast.makeText(context, "Stop the current visible automation or recording before starting a background session.", Toast.LENGTH_LONG).show()
+        ProfileManager.init(context)
+        if (profileId != null && ProfileManager.get(profileId) == null) {
+            Toast.makeText(context, "That profile no longer exists.", Toast.LENGTH_LONG).show()
+            return null
+        }
+        if (profileInUse(profileId)) {
+            Toast.makeText(context, "A background session is already using that profile.", Toast.LENGTH_LONG).show()
             return null
         }
         if (script.groupNames.isEmpty() && AutomationEngine.scriptNeedsData(script)) {
@@ -150,8 +150,8 @@ object AutomationSessionManager {
                 currentUrl = script.url, totalSteps = script.steps.size, cyclesTotal = repeat, emailProvider = provider,
             ),
         )
-        live[id] = Live(script, repeat)
-        history[id] = script to repeat
+        live[id] = Live(script, repeat, profileId)
+        history[id] = Triple(script, repeat, profileId)
         logger.log("Queued \"${script.name}\": $repeat run(s), background, ${script.steps.size} steps" + if (provider.isNotEmpty()) ", test inbox via $provider" else "")
         when (val adm = concurrency().request(id)) {
             AutomationConcurrencyManager.Admission.Start -> launch(id)
@@ -173,9 +173,16 @@ object AutomationSessionManager {
         lv.engine = engine
         lv.host = host
         try {
-            val wv = host.create(currentDecor(), null)
+            val browserProfile = lv.profileId?.let { ProfileManager.get(it) ?: error("the chosen profile was deleted") }
+            val wv = host.create(currentDecor(), browserProfile) { view, kind, message, default, result ->
+                engine.onPageDialog(view, kind, message, default, result)
+            }
             registry.update(id) { it.copy(status = SessionStatus.RUNNING, startedAtMillis = System.currentTimeMillis(), currentOperation = "Starting") }
-            logger?.log("Started" + (host.profileName?.let { " with its own cookie profile" } ?: " (cookies shared with the browser: this WebView has no profile support)"))
+            logger?.log("Started " + when {
+                browserProfile != null -> "in profile \"${browserProfile.name}\""
+                host.profileName != null -> "in a temporary profile"
+                else -> "(cookies shared with the browser: this WebView has no profile support)"
+            })
             AutomationBackgroundService.sync(ctx, concurrency().runningCount())
             val script = lv.script
             val config = AutomationConfig(
@@ -255,8 +262,8 @@ object AutomationSessionManager {
 
     /** Starts the same script again as a NEW session; the old entry stays so its log can still be read. Others are not touched. */
     fun retry(context: Context, id: String): String? {
-        val (script, repeat) = history[id] ?: return null
-        return start(context, script, repeat)
+        val (script, repeat, profileId) = history[id] ?: return null
+        return start(context, script, repeat, profileId)
     }
 
     /** Removes a finished session (and its log) from the dashboard. */

@@ -28,7 +28,7 @@ enum class UpdateTask(val workName: String) {
     USERSCRIPTS("OnyxUserScriptUpdate");
 
     fun isEnabled(prefs: BrowserPreferences): Boolean = when (this) {
-        APP -> true
+        APP -> false   // the browser does not announce app updates (no menu row, badge, snackbar or notification)
         FILTERS -> prefs.updates.isFilterAutoUpdateEnabled
         USERSCRIPTS -> prefs.updates.isUserScriptAutoUpdateEnabled
     }

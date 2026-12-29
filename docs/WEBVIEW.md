@@ -159,6 +159,11 @@ override fun onCreateWindow(
 }
 ```
 
+### 4.3 JavaScript Dialogs (`alert`, `confirm`, `prompt`, `beforeunload`)
+`BrowserWebChromeClient` passes `onJsAlert`, `onJsConfirm`, `onJsPrompt` and `onJsBeforeUnload` to `AutomationEngine.onPageDialog`. A dialog that
+nobody answers blocks the page's JavaScript, so during a replay the engine answers it at once, and while recording it shows its own dialog and
+keeps the answer on the recorded step (`RecordedStep.dialogAnswer`). At any other time the default WebView dialog is used.
+
 ---
 
 ## 5. JavaScript Bridge & IPC Security
@@ -171,6 +176,8 @@ Exposing native Java/Kotlin methods to JavaScript via `addJavascriptInterface` i
 
 ### 5.2 Bridge Property Masking on Sensitive Domains
 Security challenge providers (Arkose Labs FunCaptcha, Cloudflare Turnstile, Meta Risk Engine) inspect `window` properties for presence of test automation or WebView wrapper bridges.
+- **Bot-check frames are left untouched.** `ChallengeFrameGuard.wrap()` makes every all-frames document-start script (Notification polyfill, form hook, user scripts) do nothing inside Cloudflare Turnstile / hCaptcha / reCAPTCHA / DataDome / PerimeterX / Kasada / GeeTest / Arkose frames; `ChromeEnvironmentBridge` and the automation dropdown module return at once there. `navigator.userAgentData` and `navigator.webdriver` are patched on the prototype only (never as own properties of `navigator`), and `webdriver` only when the engine reports `true`.
+- `ShadowRootTracker.SCRIPT` records every shadow root from document start (shared `window.__ddgShadow` store), so automation started after the page loaded can still reach closed roots.
 - `ChromeEnvironmentBridge.SCRIPT` runs at document-start:
   - Deletes and masks `OnyxShieldBridge`, `OnyxMediaBridge`, `OnyxTouchBridge`, etc. on authentication, CAPTCHA, and Meta domains.
   - Retains `_OnyxPasskeyBridge` so FIDO2 / WebAuthn passkeys remain active on authentication domains (`github.com`, `accounts.google.com`).

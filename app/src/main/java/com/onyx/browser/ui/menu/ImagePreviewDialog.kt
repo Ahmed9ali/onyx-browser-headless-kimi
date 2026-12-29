@@ -166,7 +166,7 @@ class ImagePreviewDialog : DialogFragment() {
 
         if (act != null) {
             val cookies = try {
-                android.webkit.CookieManager.getInstance().getCookie(url) ?: ""
+                com.onyx.browser.profiles.ProfileManager.foregroundCookies().getCookie(url) ?: ""
             } catch (_: Exception) { "" }
             val ua = (act as? MainActivity)?.getActiveWebView()?.settings?.userAgentString ?: ""
             val pageUrl = (act as? MainActivity)?.getActiveWebView()?.url ?: ""

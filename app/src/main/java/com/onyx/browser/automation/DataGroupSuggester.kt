@@ -45,7 +45,7 @@ object DataGroupSuggester {
             val pool = neededPools(listOf(st)).firstOrNull() ?: return@forEachIndexed
             // neededPools sees one step only: the number of a 2nd date / e-mail is already part of the step's type
             val (base, ord) = VaultRepository.splitOrdinal(pool)
-            if (base.startsWith("confirm")) return@forEachIndexed
+            if (base.startsWith("confirm") || base == "time") return@forEachIndexed   // a time is made up when there is no data
             val served = groups.any { matches(it, pool) || (ord > 1 && matches(it, base)) }
             if (!served) out.getOrPut(pool) { mutableListOf() }.add(i + 1)
         }

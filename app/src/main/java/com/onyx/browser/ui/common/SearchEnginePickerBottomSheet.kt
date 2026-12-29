@@ -32,7 +32,7 @@ import com.onyx.browser.ui.theme.OnyxTheme
 class SearchEnginePickerBottomSheet : BottomSheetDialogFragment() {
 
     var onSearchEngineSelected: ((SearchEngine) -> Unit)? = null
-    private var currentEngine: SearchEngine = SearchEngine.GOOGLE
+    private var currentEngine: SearchEngine = SearchEngine.BRAVE
 
     override fun onCreateView(
         inflater: LayoutInflater,

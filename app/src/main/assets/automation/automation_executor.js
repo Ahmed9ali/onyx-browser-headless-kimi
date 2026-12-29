@@ -65,6 +65,18 @@
   try { IS_TOP = window.top === window; } catch (_) { IS_TOP = false; }
 
   var ELEMENT_WAIT_MS = 15000;
+  var ELEMENT_WAIT_BUSY_MS = 25000;   // only while the page is still loading or building; the whole call must stay under the app's 40 s
+  function pageStillBusy() {
+    try {
+      var now = Date.now(), net = window.__ddgNet;
+      return document.readyState !== "complete" || !!(net && net.n > 0 && now - net.t < 6000) || !!(window.__ddgLast && now - window.__ddgLast < 1500);
+    } catch (_) { return false; }
+  }
+  // keep looking for an element: always for the normal time, longer only while the page is still working
+  function stillWaiting(since) {
+    var t = Date.now() - since;
+    return t < ELEMENT_WAIT_MS || (t < ELEMENT_WAIT_BUSY_MS && pageStillBusy());
+  }
   var FRAME_TIMEOUT_MS = 30000;
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -322,7 +334,7 @@
     return out;
   }
   // v46: replay log lines (adb logcat | grep WebConsole)
-  function wlog() { try { console.log("WebConsole: [run] (v52) " + Array.prototype.slice.call(arguments).join(" ")); } catch (_) {} }
+  function wlog() { try { console.log("WebConsole: [run] (v53) " + Array.prototype.slice.call(arguments).join(" ")); } catch (_) {} }
   // the words that belong to one box: what stands before it, while the block around it holds no other field
   function boxWords(el) {
     var out = [el.name, el.id, el.getAttribute("placeholder"), el.getAttribute("aria-label")];
@@ -2940,7 +2952,7 @@
     var mkey = [p.css || "", p.xpath || "", p.id || "", p.name || "", (p.hints || []).join("|")].join("\u00a6");
     if (p.multiIndex > 0 && g.__ddgMultiHost && g.__ddgMultiHost.key === mkey && g.__ddgMultiHost.el.isConnected) el = g.__ddgMultiHost.el;
     var revealTries = 0;
-    while (Date.now() - started < ELEMENT_WAIT_MS && !el) {
+    while (stillWaiting(started) && !el) {
       el = findElement(p);
       if (!el) {
         // v44: not there after 1.5 s: it may be inside a collapsed section; open it (at most twice)
@@ -3209,7 +3221,7 @@
       return t ? { el: t, via: "text" } : null;
     }
     var start = Date.now(), hit = null;
-    while (Date.now() - start < ELEMENT_WAIT_MS) { lenient = Date.now() - start > ELEMENT_WAIT_MS * 0.6; hit = find(); if (hit) break; await sleep(300); }
+    while (stillWaiting(start)) { lenient = Date.now() - start > ELEMENT_WAIT_MS * 0.6; hit = find(); if (hit) break; await sleep(300); }
     if (!hit) {
       var shown = deepAll("a,button").filter(visible).slice(0, 10).map(function (x) { return text(x).slice(0, 25); });
       return J({ ok: false, err: "click target not found. labels=" + JSON.stringify(p.labels || []) +

@@ -1,14 +1,12 @@
 package com.onyx.browser.automation
 
 import android.content.Context
-import android.webkit.WebView
 import android.os.Handler
 import android.os.Looper
+import android.webkit.JsResult
+import android.webkit.WebView
 
-/**
- * Adapter for background sessions. AutomationEngine currently owns process-wide mutable execution state,
- * so AutomationSessionManager must admit only one running session at a time.
- */
+/** One background session: its own engine instance running on its own hidden WebView. */
 class AutomationEngineCore {
     interface SessionListener {
         fun onStatus(text: String)
@@ -17,30 +15,24 @@ class AutomationEngineCore {
         fun onFinished(state: AutomationState, message: String)
     }
 
-    private var webView: WebView? = null
+    private val engine = AutomationEngineInstance()
     private var listener: SessionListener? = null
     private var finished = false
     private var lastStatus = ""
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun runOwnedSession(
-        context: Context,
-        webView: WebView,
-        config: AutomationConfig,
-        listener: SessionListener,
-    ) {
-        this.webView = webView
+    fun runOwnedSession(context: Context, webView: WebView, config: AutomationConfig, listener: SessionListener) {
         this.listener = listener
-        finished = false
-        lastStatus = ""
-        AutomationEngine.init(context)
-        AutomationEngine.onOwnedSessionStatusChanged = { text ->
-            if (text.isNotBlank()) { lastStatus = text; this.listener?.onStatus(text) }
+        engine.init(context)
+        engine.attachHeadless(webView)
+        engine.onSessionStatus = { text ->
+            if (text.isNotBlank()) {
+                lastStatus = text
+                this.listener?.onStatus(text)
+            }
         }
-        AutomationEngine.onOwnedSessionProgressChanged = { done, total ->
-            this.listener?.onProgress(done, total)
-        }
-        AutomationEngine.onOwnedSessionStateChanged = { state ->
+        engine.onSessionProgress = { done, total -> this.listener?.onProgress(done, total) }
+        engine.onSessionState = { state ->
             when (state) {
                 AutomationState.COMPLETED,
                 AutomationState.ERROR,
@@ -49,34 +41,28 @@ class AutomationEngineCore {
                 else -> Unit
             }
         }
-        AutomationEngine.onAutomationFinished = { _ -> finish(AutomationEngine.hudState) }
-        AutomationEngine.attachOwnedSessionWebView(webView)
-        AutomationEngine.startAutomation(config, navigateFirstCycle = true)
+        engine.startAutomation(config, navigateFirstCycle = true)
     }
 
+    /** Answers the page's alert / confirm / prompt the way the recorded step says. */
+    fun onPageDialog(webView: WebView?, kind: String, message: String?, defaultValue: String?, result: JsResult?): Boolean =
+        engine.onPageDialog(webView, kind, message, defaultValue, result)
+
+    // Posted, so the message the engine sets right after the state change is the one reported.
     private fun finish(state: AutomationState) {
         mainHandler.post {
             if (finished) return@post
             finished = true
-            val message = when (state) {
-                AutomationState.ERROR -> lastStatus.ifBlank { "The run ended with an error." }
-                AutomationState.WAITING_CAPTCHA_HUMAN -> "The site requires a human verification."
-                AutomationState.WAITING_DATA_EXHAUSTED -> "No unused data is left in the selected groups."
-                else -> ""
-            }
-            listener?.onFinished(state, message)
+            listener?.onFinished(state, if (state == AutomationState.ERROR) lastStatus else "")
         }
     }
 
     fun releaseSession() {
-        AutomationEngine.onOwnedSessionStateChanged = null
-        AutomationEngine.onOwnedSessionStatusChanged = null
-        AutomationEngine.onOwnedSessionProgressChanged = null
-        AutomationEngine.onAutomationFinished = null
-        AutomationEngine.stopAutomation()
-        AutomationEngine.detachOwnedSessionWebView(webView)
-        listener = null
-        webView = null
         finished = true
+        engine.onSessionState = null
+        engine.onSessionStatus = null
+        engine.onSessionProgress = null
+        listener = null
+        engine.stopAutomation()
     }
 }

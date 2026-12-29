@@ -44,7 +44,8 @@ class BrowserWebView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-    initialIncognito: Boolean = false
+    initialIncognito: Boolean = false,
+    val browserProfile: com.onyx.browser.profiles.BrowserProfile? = null
 ) : WebView(context, attrs, defStyleAttr) {
 
     @Volatile var isDestroyed: Boolean = false
@@ -322,14 +323,14 @@ class BrowserWebView @JvmOverloads constructor(
      * or the default profile CookieManager for normal tabs.
      */
     val cookieManager: CookieManager
-        get() = profile?.cookieManager ?: CookieManager.getInstance()
+        get() = boundCookies ?: profile?.cookieManager ?: CookieManager.getInstance()
 
     /**
      * Scoped WebStorage. Binds to the isolated incognito profile when in incognito mode,
      * or the default WebStorage for normal tabs.
      */
     val webStorage: WebStorage
-        get() = profile?.webStorage ?: WebStorage.getInstance()
+        get() = boundStorage ?: profile?.webStorage ?: WebStorage.getInstance()
 
     private fun getBaseUserAgent(prefs: com.onyx.browser.data.preferences.BrowserPreferences): String {
         return UserAgentManager.getUserAgentForTemplate(prefs.userAgentSpoofTemplate, prefs, context)
@@ -340,6 +341,10 @@ class BrowserWebView @JvmOverloads constructor(
 
     // Desktop domains are now persisted globally in BrowserPreferences
 
+    // Looked up once on the main thread: bridge threads cannot query the profile and would get the shared cookies.
+    private var boundCookies: CookieManager? = null
+    private var boundStorage: WebStorage? = null
+
     init {
         isIncognito = initialIncognito
         if (initialIncognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -349,6 +354,11 @@ class BrowserWebView @JvmOverloads constructor(
             } catch (e: Throwable) {
                 android.util.Log.e("BrowserWebView", "Failed to bind incognito profile at init", e)
             }
+        }
+        // Before anything else touches the view. A failure throws rather than leaking this tab into the normal cookies.
+        if (!initialIncognito && browserProfile != null) {
+            com.onyx.browser.profiles.ProfileManager.bind(this, browserProfile)
+            profile?.let { boundCookies = it.cookieManager; boundStorage = it.webStorage }
         }
         configureSettings()
     }
@@ -419,7 +429,7 @@ class BrowserWebView @JvmOverloads constructor(
 
 
         // Apply UA Spoofer, Network-Level Client Hints, and all persisted settings
-        settings.userAgentString = getBaseUserAgent(prefs)
+        settings.userAgentString = browserProfile?.userAgent?.ifBlank { null } ?: getBaseUserAgent(prefs)
         val isGlobalDesktop = prefs.isDesktopMode || prefs.userAgentSpoofTemplate in UserAgentManager.DESKTOP_KEYS
         isDesktopMode = isGlobalDesktop
         isDesktopModeExplicitlyToggled = false
@@ -548,7 +558,7 @@ class BrowserWebView @JvmOverloads constructor(
                 // Native Chrome environment polyfill (window.chrome, navigator.userAgentData, plugins, bridge masking)
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                     this,
-                    ChromeEnvironmentBridge.SCRIPT,
+                    ChromeEnvironmentBridge.scriptFor(browserProfile?.fingerprint),
                     setOf("*")
                 )
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -1044,7 +1054,7 @@ class BrowserWebView @JvmOverloads constructor(
             lastAppliedSpoofTemplate = spoofTemplate
         }
         
-        settings.userAgentString = targetUa
+        settings.userAgentString = browserProfile?.userAgent?.ifBlank { null } ?: targetUa
         
         if (forceRefreshLayout) {
             val current = this.url

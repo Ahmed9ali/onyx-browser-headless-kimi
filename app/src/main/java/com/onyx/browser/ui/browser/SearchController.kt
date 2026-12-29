@@ -404,6 +404,7 @@ class SearchController(
 
     private var cachedClipboardSuggestion: SearchSuggestion? = null
     private var lastClipboardQueryTime: Long = 0L
+    private var lastClipTimestamp: Long = -1L
 
     /**
      * Resolves the actual clipboard content when the user explicitly taps the clipboard card,
@@ -452,12 +453,9 @@ class SearchController(
         return null
     }
 
+    /** The clipboard card is offered only when the LATEST copy is a link; anything else (a word, a code, nothing) shows no card. */
     fun getClipboardSuggestion(forceRefresh: Boolean = false): SearchSuggestion? {
         val now = System.currentTimeMillis()
-        if (!forceRefresh && cachedClipboardSuggestion != null && (now - lastClipboardQueryTime < 10_000L)) {
-            return cachedClipboardSuggestion
-        }
-        lastClipboardQueryTime = now
         try {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
             if (!clipboard.hasPrimaryClip()) {
@@ -474,10 +472,32 @@ class SearchController(
                 return null
             }
 
-            // If we already resolved the actual text recently, reuse it
+            // something new was copied since: nothing remembered about the previous copy applies
+            if (desc.timestamp != lastClipTimestamp) {
+                lastClipTimestamp = desc.timestamp
+                cachedClipboardSuggestion = null
+                lastClipboardQueryTime = 0L
+            }
+
+            // If we already resolved the actual text of this copy, reuse it
             val existing = cachedClipboardSuggestion
             if (existing != null && !existing.isClipboardLazy && existing.queryOrUrl.isNotBlank()) {
-                return existing
+                return existing.takeIf { it.isUrl }
+            }
+            if (!forceRefresh && existing != null && now - lastClipboardQueryTime < 10_000L) return existing
+            lastClipboardQueryTime = now
+
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+                // before Android 12, reading the text shows no system message: look at it
+                return if (resolveClipboardText() != null) cachedClipboardSuggestion?.takeIf { it.isUrl } else null
+            }
+            // Android 12+: the system has already classified the copy; asking it does not read the text (no "pasted" message).
+            // A copy it has not classified (yet) is not offered.
+            val isLink = desc.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
+                desc.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) >= 0.5f
+            if (!isLink) {
+                cachedClipboardSuggestion = null
+                return null
             }
 
             // Return clean lazy suggestion (Chromium standard): NO clipboard.primaryClip call, so ZERO toast on search bar open!
