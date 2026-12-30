@@ -1150,12 +1150,12 @@ test("R17 huawei: a deleted day wheel step can be recorded again after the month
   need(sim.steps.map(x => x.type).join() === "dobYear,dobMonth,dobDay", JSON.stringify(sim.summary()));
   await p.close();
 });
-test("R17 proleed: a nationality the site spells its own way is still picked; the exact one wins when both exist", async ({ open }) => {
+test("R17 proleed: Nigerian is never taken for Nigerien", async ({ open }) => {
   const p = await open("r17nat.html", { exec: true });
   const fill = (id, wanted) => p.exec("fill", { id, css: "#" + id, fieldType: "nationality", wanted, tag: "select" });
   const a = await fill("n", "Nigerian"), b = await fill("m", "Nigerian"), c = await fill("n", "Iranian");
   const v = await p.page.evaluate(() => [n.value, m.value]);
-  need(a.ok && b.ok && !c.ok && v.join() === "Nigerien,Nigerian", JSON.stringify([a, b, c, v]));
+  need(b.ok && !c.ok && v[0] === "" && v[1] === "Nigerian", JSON.stringify([a, b, c, v]));
   await p.close();
 });
 test("R17 dexcaptcha: tapping a plain name or e-mail box starts no drop-down watch", async ({ open, sim }) => {
@@ -1172,6 +1172,34 @@ test("R17 dhl: a confirm button that shows up late is clicked, one that never sh
   await p.page.evaluate(() => window.ask(1200));
   const late = await click(), out = await p.page.evaluate(() => document.getElementById("out").textContent);
   need(!none.ok && /click target not found/.test(none.err) && took < 8000 && late.ok && out === "used", JSON.stringify([none, took, late, out]));
+  await p.close();
+});
+test("R18 qaplayground: every tag x is recorded, the search box after them is not ignored, all its picks are kept", async ({ open, sim }) => {
+  const p = await open("r18multi.html", { settle: 100 });
+  for (let i = 0; i < 4; i++) { await p.tap("#tags li:first-child button"); await p.wait(i ? 900 : 1900); }
+  await p.tap("#q"); await p.wait(900);
+  for (const i of [1, 2, 3]) { await p.tap("#res div:nth-child(" + i + ")"); await p.wait(400); }
+  await p.tap("h2"); await p.wait(500);
+  need(sim.steps.length === 5 && sim.steps[4].value === "React\u2016Vue.js\u2016Angular", JSON.stringify(sim.summary()));
+  await p.close();
+});
+test("R18 qaplayground: a picked row is found again although its tick mark changed", async ({ open }) => {
+  const p = await open("r18multi.html", { exec: true });
+  const r = await p.exec("fill", { id: "", css: "#q", fieldType: "choice", wanted: "Angular", multiIndex: 0, hints: ["Type to search..."] });
+  const got = await p.page.evaluate(() => document.getElementById("chosen").textContent);
+  need(r.ok && got === "Angular", JSON.stringify([r, got]));
+  await p.close();
+});
+test("R18 browsing: the DevTools pre-load script leaves console.* as the engine made it", async ({ open }) => {
+  const p = await open("r17nat.html", { settle: 100 });
+  const kt = require("fs").readFileSync(require("path").join(__dirname, "../../app/src/main/java/com/onyx/browser/web/DevToolsManager.kt"), "utf8");
+  const script = kt.split('val consoleBufferScript: String = """')[1].split('""".trimIndent()')[0];
+  const same = await p.page.evaluate(src => {
+    const names = ["log", "warn", "error", "info", "debug"], before = names.map(n => console[n]);
+    (0, eval)(src);
+    return Array.isArray(window.__onyx_console_buffer) && names.every((n, i) => console[n] === before[i]);
+  }, script);
+  need(same, "console was replaced");
   await p.close();
 });
 run(T, process.argv[2]);

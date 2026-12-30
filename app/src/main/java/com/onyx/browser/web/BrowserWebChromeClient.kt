@@ -186,12 +186,7 @@ open class BrowserWebChromeClient(
                     "info"
                 }
             }
-            // If DevTools (Eruda) is open in the active WebView, forward messages live into its panel.
-            // This bridges Chromium's native console with Eruda's UI panel.
-            // Note: consoleMessage doesn't carry a WebView reference, so we rely on the BrowserWebView
-            // subclass which always has DevTools forwarded via the patched console methods in
-            // DevToolsManager.consoleBufferScript. This fallback catches messages from synchronous
-            // scripts or native WebCore sources that bypass the patched console object.
+            // DevTools (Eruda) shows console output by itself once it is open.
         }
         return super.onConsoleMessage(consoleMessage)
     }

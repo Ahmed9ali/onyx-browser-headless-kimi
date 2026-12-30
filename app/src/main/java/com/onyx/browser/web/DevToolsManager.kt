@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
  * Manages Developer Tools (Mobile Eruda Console & Remote WebContents Debugging).
  *
  * Capabilities:
- * 1. Pre-buffering Console & Error messages at document_start so early page errors are captured.
+ * 1. Pre-buffering error messages at document_start so early page errors are captured.
  * 2. In-memory caching of the eruda.min.js engine via Mutex-guarded coroutine-safe init.
  * 3. Dynamic theme synchronization (Light / Dark) matching Onyx Browser themes.
  * 4. Responsive panel height scaled to the device's real screen size.
@@ -32,14 +32,8 @@ object DevToolsManager {
     private val erudaMutex = Mutex()
 
     /**
-     * Injected at document_start into all WebViews to record console calls and uncaught errors
-     * prior to Eruda initialization. When Eruda is opened, these are replayed into its console.
-     *
-     * Improvements over prior version:
-     * - Buffer cap raised to 500 entries.
-     * - Complex objects are serialized with JSON.stringify to preserve structure.
-     * - Stack traces captured from Error objects in console.error() calls.
-     * - unhandledrejection includes full reason.stack when available.
+     * Injected at document_start into all WebViews: keeps uncaught errors and unhandled rejections (up to 500) and replays them into
+     * Eruda when it is opened. It does not touch console.* (see the note inside).
      */
     val consoleBufferScript: String = """
         (function() {
@@ -63,46 +57,9 @@ object DevToolsManager {
 
             window.__onyx_console_buffer = [];
 
-            function safeSerialize(arg) {
-                if (arg === null) return 'null';
-                if (arg === undefined) return 'undefined';
-                var t = typeof arg;
-                if (t === 'string' || t === 'number' || t === 'boolean') return arg;
-                if (arg instanceof Error) return (arg.stack || arg.message || String(arg));
-                try { return JSON.stringify(arg); } catch (_) { return String(arg); }
-            }
-
-            var methods = ['log', 'warn', 'error', 'info', 'debug'];
-            methods.forEach(function(m) {
-                var orig = console[m];
-                var patched = function() {
-                    try {
-                        if (window.__onyx_console_buffer.length < 500) {
-                            var serialized = Array.prototype.map.call(arguments, safeSerialize);
-                            window.__onyx_console_buffer.push({
-                                level: m,
-                                args: serialized,
-                                timestamp: Date.now()
-                            });
-                        }
-                        // Forward live to Eruda console if DevTools already initialized
-                        try {
-                            if (window.eruda && window.eruda._isInit) {
-                                var cTool = window.eruda.get('console');
-                                if (cTool && typeof cTool[m] === 'function') {
-                                    cTool[m].apply(cTool, Array.prototype.slice.call(arguments));
-                                }
-                            }
-                        } catch (_) {}
-                    } catch (_) {}
-                    if (orig) return orig.apply(this, arguments);
-                };
-                try {
-                    patched.toString = function() { return 'function ' + m + '() { [native code] }'; };
-                    Object.defineProperty(patched, 'name', { value: m, configurable: true });
-                } catch (_) {}
-                console[m] = patched;
-            });
+            // console.* is deliberately NOT wrapped here. A wrapper has to read what the page logs (an Error's "stack" among it), which
+            // bot checks take as a sign of a remote-controlled browser, so ordinary browsing failed Cloudflare-style checks.
+            // DevTools (Eruda) captures console output itself from the moment it is opened.
 
             window.addEventListener('error', function(e) {
                 try {

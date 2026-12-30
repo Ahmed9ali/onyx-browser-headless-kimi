@@ -42,7 +42,8 @@ const COUNTRY_NAMES = new Set("afghanistan,albania,algeria,andorra,angola,argent
   // ------------------------------------------------------------------ small helpers (no state)
   function textOf(el) { try { return (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim(); } catch (_) { return ""; } }
   // the text a person reads in a row: regional-indicator flags and spacing removed
-  function rowText(el) { return textOf(el).replace(/[\uD83C][\uDDE6-\uDDFF]/g, "").replace(/\s+/g, " ").trim(); }
+  // a row's tick mark ("○ React" / "✓ React") says whether it is picked, it is not part of its name
+  function rowText(el) { return textOf(el).replace(/[\uD83C][\uDDE6-\uDDFF]/g, "").replace(/\s+/g, " ").trim().replace(/^[\u25CB\u25CF\u25EF\u25C9\u2713\u2714\u2610\u2611\u2612]\s*(?=\S)/, ""); }
   // text compared by the replay with the text recorded: case, flags, accents and spacing do not matter
   function norm(t) {
     let s = String(t || "").replace(/[\uD83C][\uDDE6-\uDDFF]/g, "").toLowerCase().replace(/^\s*trial\s+/, "");
@@ -154,6 +155,9 @@ const COUNTRY_NAMES = new Set("afghanistan,albania,algeria,andorra,angola,argent
       if (el.tagName === "SUMMARY" && el.parentElement && (el.parentElement.querySelector("details,input[type=checkbox],input[type=radio]") ||
         (el.parentElement.parentElement && el.parentElement.parentElement.closest("details")))) return false;
       const role = (el.getAttribute("role") || "").toLowerCase();
+      // the "x" that removes a tag / chip is a button of its own, even inside a multi-select wrapper: it opens no list
+      if ((el.tagName === "BUTTON" || role === "button") && !el.hasAttribute("aria-haspopup") && !el.hasAttribute("aria-expanded") &&
+        (/^[\u00D7\u2715\u2716\u2A2Fx]$/i.test(textOf(el).trim()) || /^(remove|delete|dismiss)\b/i.test(el.getAttribute("aria-label") || ""))) return false;
       const hp = (el.getAttribute("aria-haspopup") || "").toLowerCase();
       const widget = role === "combobox" || role === "listbox" || hp === "listbox" || hp === "true";
       if (isTextBox(el)) {
@@ -670,6 +674,8 @@ const COUNTRY_NAMES = new Set("afghanistan,albania,algeria,andorra,angola,argent
       if (host && host.querySelector && host.querySelector(".select2-selection--multiple")) return true;
       const mbox = host && host.closest && host.closest('.select2-container,[class*="multiselect" i],[class*="multi-select" i]');
       if (mbox) {
+        // a search box inside a "multi-select" component picks several
+        if (host.tagName === "INPUT" && !host.readOnly && /multi[\s_-]?select/i.test(String(mbox.className))) return true;
         if (mbox.querySelector(".select2-selection--multiple,.select2-selection__choice")) return true;
         const sib = mbox.previousElementSibling;
         if (sib && sib.tagName === "SELECT" && sib.multiple) return true;

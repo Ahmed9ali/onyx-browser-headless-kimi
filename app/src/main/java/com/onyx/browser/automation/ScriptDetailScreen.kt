@@ -58,7 +58,9 @@ fun ScriptDetailScreen(
         )
     }
     var showOtherGroups by remember(scriptId) { mutableStateOf(false) }
-    var selectedDefaultGroup by remember(scriptId) { mutableStateOf(originalScript.defaultGroupName) }
+    var selectedDefaultGroup by remember(scriptId) {
+        mutableStateOf(originalScript.defaultGroupName.takeIf { VaultRepository.getGroup(it) != null }.orEmpty())
+    }
     var humanize by remember(scriptId) { mutableStateOf(originalScript.humanize) }
     var steps by remember(scriptId) { mutableStateOf(originalScript.steps) }
 

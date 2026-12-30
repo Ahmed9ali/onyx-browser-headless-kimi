@@ -382,12 +382,15 @@ object AutomationEngine {
 
     /** Picks the data groups a script needs. Pure computation (no saving): it can run off the main thread. */
     private fun suggestGroupsFor(script: AutomationScript, context: Context?): AutomationScript {
-        if (!scriptNeedsData(script)) return script
         return try {
             if (context != null) VaultRepository.init(context)
+            if (VaultRepository.learnedPrefs() == null) return script   // data not loaded yet: nothing can be judged as deleted
             val groups = VaultRepository.getRecurringGroups()
-            val picked = DataGroupSuggester.complete(script.steps, groups, script.groupNames, script.knownGroups)
-            if (picked.isEmpty() || picked == script.groupNames) script else script.copy(groupNames = picked, knownGroups = groups.map { it.name })
+            val picked = if (scriptNeedsData(script)) DataGroupSuggester.complete(script.steps, groups, script.groupNames, script.knownGroups)
+                else script.groupNames.filter { name -> groups.any { it.name == name } }
+            val default = script.defaultGroupName.takeIf { name -> VaultRepository.getGroup(name) != null }.orEmpty()
+            if (picked == script.groupNames && default == script.defaultGroupName) script
+            else script.copy(groupNames = picked, defaultGroupName = default, knownGroups = groups.map { it.name })
         } catch (e: Exception) { script }
     }
 
@@ -400,7 +403,7 @@ object AutomationEngine {
         // said BEFORE the screen shows: it must not claim "no data selected" while the groups are still being picked
         hudChoosingData = script0.groupNames.isEmpty() && scriptNeedsData(script0)
         hudMode = HudMode.RunSetup
-        if (scriptNeedsData(script0)) {
+        if (scriptNeedsData(script0) || script0.groupNames.isNotEmpty() || script0.defaultGroupName.isNotBlank()) {
             scope.launch {
                 val s = withContext(Dispatchers.Default) { suggestGroupsFor(script0, null) }
                 if (hudSelectedScript?.id == script0.id && hudSelectedGroups == script0.groupNames) {
@@ -408,6 +411,7 @@ object AutomationEngine {
                         AutomationScriptRepository.saveScript(s)
                         hudSelectedScript = s
                         hudSelectedGroups = s.groupNames
+                        hudSelectedDefaultGroup = s.defaultGroupName
                     }
                     hudChoosingData = false
                 }
@@ -419,7 +423,6 @@ object AutomationEngine {
     suspend fun refreshRunSetup() {
         if (hudMode != HudMode.RunSetup || hudChoosingData) return
         val shown = hudSelectedScript ?: return
-        if (!scriptNeedsData(shown)) return
         val before = hudSelectedGroups
         val current = if (before == shown.groupNames) shown else shown.copy(groupNames = before)
         val s = withContext(Dispatchers.Default) { suggestGroupsFor(current, null) }
@@ -427,6 +430,7 @@ object AutomationEngine {
         AutomationScriptRepository.saveScript(s)
         hudSelectedScript = s
         hudSelectedGroups = s.groupNames
+        if (s.defaultGroupName != current.defaultGroupName) hudSelectedDefaultGroup = s.defaultGroupName   // it was deleted
     }
 
     fun updateRunGroups(groups: List<String>) { hudSelectedGroups = groups }

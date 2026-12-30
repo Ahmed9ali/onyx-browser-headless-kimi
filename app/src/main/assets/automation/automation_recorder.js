@@ -250,16 +250,19 @@
     opts = opts || {};
     const host = DD.controlOf(el);
     meta.el = el;
+    // search boxes already on screen before this tap cannot be the search box of a list it opens
+    const boxesBefore = new Set();
+    try { document.querySelectorAll("input,textarea").forEach(function (n) { if (isSearchBox(n) && inputOnScreen(n)) boxesBefore.add(n); }); } catch (_) {}
     if (meta.openerText == null) meta.openerText = DD.valueOf(host);
     log("session start: host=<" + String(host.tagName || "").toLowerCase() + " class=" + String(host.className && host.className.baseVal != null ? host.className.baseVal : host.className || "").slice(0, 40) + "> type=" + (meta.type || "-") + " native=" + (host.tagName === "SELECT"));
     const sess = new DD.Session({
       host: host, type: meta.type, native: host.tagName === "SELECT", log: log, page: !!opts.page, openerUrl: opts.openerUrl, info: opts.info,
       onOpen: function (info) { DDHOSTS.set(host, meta); clearToast(); typeFromContent(info, meta); loneDialPick(info, meta); },
-      onResolve: function (r) { const cv = String(r.value || "").replace(/(^|\u2016)\s*trial\s+/gi, "$1"); meta.chosen = cv; sendUpdate(meta, "choice", { makeChoice: true, chosen: cv }); },
+      onResolve: function (r) { const cv = String(r.value || "").replace(/(^|\u2016)\s*trial\s+/gi, "$1").replace(/(^|\u2016)\s*[\u25CB\u25CF\u25EF\u25C9\u2713\u2714\u2610\u2611\u2612]\s*(?=[^\u2016])/g, "$1"); meta.chosen = cv; sendUpdate(meta, "choice", { makeChoice: true, chosen: cv }); },
       onEnd: function (reason, opened) {
         if (SESSION === sess) SESSION = null;
         // a tap that opened nothing we could see: keep the control, a row of a list near it may still be tapped
-        RECENT = opened ? null : { meta: meta, el: el, host: host, t: Date.now(), href: location.href };
+        RECENT = opened ? null : { meta: meta, el: el, host: host, t: Date.now(), href: location.href, boxesBefore: boxesBefore };
         // a picker that opened nothing YET may still navigate to its list page (a slow network: the page arrives after our 1.5 s are over):
         // the app keeps the session for the next page (it forgets it itself after 45 s or back on the opener page)
         const slowNav = !opened && /^no popup opened/.test(String(reason)) && /^(countryCode|country|state|city|currency)$/.test(String(meta.type || ""));
@@ -1986,7 +1989,7 @@
         ignore("IGNORED (" + src + "): a tap on the caption of a box that is not on screen: it opens the box (" + describe(path[0]) + ")", path[0]);
         return;
       }
-      if (actual && isSearchBox(actual) && (pickerOpen(SESSION && SESSION.info, SESSION && SESSION_EL) || pickerTappedRecently() || (RECENT && Date.now() - RECENT.t < 90000 && pickerOpen(null, RECENT.meta && RECENT.meta.el)))) { ignore("IGNORED (" + src + "): the search box of the list a picker just opened", actual); return; }
+      if (actual && isSearchBox(actual) && (pickerOpen(SESSION && SESSION.info, SESSION && SESSION_EL) || pickerTappedRecently() || (RECENT && Date.now() - RECENT.t < 90000 && !(RECENT.boxesBefore && RECENT.boxesBefore.has(actual)) && pickerOpen(null, RECENT.meta && RECENT.meta.el)))) { ignore("IGNORED (" + src + "): the search box of the list a picker just opened", actual); return; }
       if (!actual && src !== "focusin" && !hadSession && backdropTap(path[0], tapPoint(e))) return;
       if (!actual) { if (src !== "focusin") rememberPlainTap(path); ignore("IGNORED (" + src + "): no interactive target, tapped " + describe(path[0]), path[0]); return; }
       // Hidden / not-visible / grayed fields ARE recorded: the replay gives them a value and enables them. Only a plain
@@ -2213,7 +2216,7 @@
       if (wheel) wheelFid.set(actual, fidNow);
       S.captured++;
       if (!wheel && /^(country|countrycode|currency|state|city)$/i.test(String(inferredType || ""))) markPickerTap();
-      log("CAPTURED (" + src + "):", tag, payload.displayLabel, "| type=" + inferredType, "kind=" + kind, "| session=" + (SESSION ? SESSION.state : "none"), "recent=" + (RECENT ? Math.round((Date.now() - RECENT.t) / 1000) + "s" : "none"), "pick=" + (pickerTappedRecently() ? "yes" : "no"), "| target=" + describe(path[0]));
+      log("CAPTURED (" + src + "):", tag, payload.displayLabel, "| type=" + inferredType, "kind=" + kind, "| session=" + (SESSION ? SESSION.state : "none"), "recent=" + (RECENT ? Math.round((Date.now() - RECENT.t) / 1000) + "s" : "none"), "pick=" + (pickerTappedRecently() ? "yes" : "no"), "| target=" + describe(path[0]), "| took=" + Math.max(0, Math.round(performance.now() - e.timeStamp)) + "ms");
       if (!wheel && kind === "Field" && plainTap) openerStepFor(actual);
       payload.seq = ++S.seq;
       S.pending.set(payload.seq, { el: actual, label: payload.displayLabel || tag });

@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>body{margin:8px;font:14px sans-serif}ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}#tags li{border:1px solid #888;border-radius:12px;padding:4px 8px}
+.wrap{position:relative;width:220px;margin-top:40px}#res{position:absolute;left:0;top:34px;width:220px;background:#fff;border:1px solid #ccc;display:none;z-index:5}#res div{padding:8px;cursor:pointer}</style>
+<h2>Remove a Tag</h2><div class="multi-select-module__ep-fQa__tags"><ul id="tags" class="multi-select-module__ep-fQa__tagList"></ul></div><div id="st">Tag removal not attempted</div>
+<h2>Searchable Multi-Select</h2>
+<div class="wrap multi-select-module__ep-fQa__searchable"><input id="q" data-testid="ms-search-input" role="combobox" placeholder="Type to search..." autocomplete="off"><div id="res" data-testid="ms-search-results" role="listbox"></div></div>
+<div id="chosen" data-testid="ms-search-chosen"></div>
+<script>
+let tags=["JavaScript","TypeScript","Python","Java"];
+function draw(){const u=document.getElementById("tags");u.innerHTML="";tags.forEach(t=>{const li=document.createElement("li");li.className="multi-select-module__ep-fQa__tag";li.dataset.tagValue=t.toLowerCase();li.innerHTML="<span>"+t+"</span> <button type=\"button\" aria-label=\"Remove "+t+"\">×</button>";li.lastChild.onclick=()=>{tags=tags.filter(x=>x!==t);draw();st.textContent=t+" removed"};u.appendChild(li)})}
+draw();
+const all=["React","Vue.js","Angular","Svelte","Next.js"],sel=new Set(),res=document.getElementById("res");
+function list(){if(!res.children.length)all.forEach(v=>{const d=document.createElement("div");d.setAttribute("role","option");d.onmousedown=e=>e.preventDefault();d.onclick=()=>{sel.has(v)?sel.delete(v):sel.add(v);chosen.textContent=[...sel].join(", ");list()};res.appendChild(d)});[...res.children].forEach((d,i)=>d.innerHTML="<span aria-hidden=\"true\">"+(sel.has(all[i])?"✓":"○")+"</span> "+all[i])}
+q.onfocus=()=>{list();res.style.display="block"};q.onblur=()=>res.style.display="none";
+</script>

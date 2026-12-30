@@ -214,3 +214,12 @@ Single source of truth for Onyx Browser capabilities and status.
 - A nationality the site spells differently ("Nigerien" for "Nigerian") is matched when the exact spelling is not offered.
 - A confirm button after a pick ("Use BOTSWANA") is waited for up to 6 s; if the page does not ask, the step is passed, not skipped.
 - My Scripts: the text a step types into a page's prompt popup can be edited (tap the step, then "Save Script").
+
+### Round 18 notes
+
+- A tag's remove button ("×", "Remove …") is a plain button: it opens no list, so each one is recorded and the search box after it is not skipped.
+- A search box that was on screen before a tap is never treated as that tap's list search box.
+- A row's tick mark ("○ React" / "✓ React") is not part of its name; a changed mark proves the pick at replay.
+- "Nigerian" is no longer matched to "Nigerien" (Niger).
+- A dataset that was deleted or renamed is dropped from a script's selected data, and a newly made one can be picked in its place.
+- The page's console.* is no longer wrapped at load. DevTools shows console lines from the moment it is opened; earlier errors are still replayed.

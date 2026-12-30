@@ -97,7 +97,7 @@
   function canon(s) {
     var t = String(s == null ? "" : s);
     try { t = t.normalize("NFKD"); } catch (_) {}
-    return t.replace(/[̀-ͯ​-‏⁠﻿]/g, "").toLowerCase().replace(/[\s ]+/g, " ").trim().replace(/^trial /, "");   // v49: Mobiscroll's trial watermark ("TRIAL Movies...") is not part of an option
+    return t.replace(/[̀-ͯ​-‏⁠﻿]/g, "").toLowerCase().replace(/[\s ]+/g, " ").trim().replace(/^[\u25CB\u25CF\u25EF\u25C9\u2713\u2714\u2610\u2611\u2612] ?(?=.)/, "").replace(/^trial /, "");   // a tick mark is not part of the name; v49: Mobiscroll's trial watermark ("TRIAL Movies...") is not part of an option
   }
   // Digits of an option label that can be a dial code: "+853", "中国澳门 853", "India (+91)". More than 2 numbers means
   // the element is a container of many rows, never a single option.
@@ -666,7 +666,7 @@
   }
   // Sites spell some nationalities their own way. Each row lists spellings for one stored value; the FIRST word is what data holds,
   // and another spelling is used only when the list has nothing closer. Never guessed from look-alike letters (Austrian is not Australian).
-  var NATIONALITY_SPELLINGS = [["nigerian", "nigerien"], ["filipino", "philippine", "philippino"], ["dutch", "netherlander"],
+  var NATIONALITY_SPELLINGS = [["filipino", "philippine", "philippino"], ["dutch", "netherlander"],
     ["kazakh", "kazakhstani"], ["kyrgyz", "kirghiz", "kyrgyzstani"], ["argentine", "argentinian", "argentinean"], ["saudi", "saudi arabian"],
     ["emirati", "emirian", "emiri"], ["ivorian", "ivoirian"], ["uzbek", "uzbekistani"], ["tajik", "tajikistani", "tadzhik"],
     ["slovak", "slovakian"], ["slovene", "slovenian"], ["malagasy", "madagascan"], ["burmese", "myanmar"], ["new zealander", "new zealand"],
@@ -1186,13 +1186,14 @@
         var box = k === 0 ? e.querySelector("input[type=checkbox],input[type=radio]") : null;
         if (a || cn.length || (box && box.checked)) out += k + ";";
       }
+      if (/^\s*[\u25CF\u25C9\u2713\u2714\u2611\u2612]/.test(row.textContent || "")) out += "mark;";   // "✓ React" (picked) v "○ React"
     } catch (_) {}
     return out;
   }
 
   // a row drawn with a box of its own (or inside a list that says it takes several) is ticked and unticked by clicking it
   function isTickRow(row) {
-    try { return !!(row.querySelector("input[type=checkbox],[role=checkbox],[class*=checkbox i]") || row.closest("[aria-multiselectable=true]") || row.getAttribute("role") === "menuitemcheckbox"); }
+    try { return /^\s*[\u25CB\u25CF\u25EF\u25C9\u2713\u2714\u2610\u2611\u2612]/.test(row.textContent || "") || !!(row.querySelector("input[type=checkbox],[role=checkbox],[class*=checkbox i]") || row.closest("[aria-multiselectable=true]") || row.getAttribute("role") === "menuitemcheckbox"); }
     catch (_) { return false; }
   }
 

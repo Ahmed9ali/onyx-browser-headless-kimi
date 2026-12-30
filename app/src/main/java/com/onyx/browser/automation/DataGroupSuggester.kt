@@ -75,8 +75,9 @@ object DataGroupSuggester {
      * saw and left unticked stays unticked.
      */
     fun complete(steps: List<RecordedStep>, groups: List<VaultGroup>, selected: Collection<String>, known: Collection<String>): List<String> {
-        if (selected.isEmpty()) return suggest(steps, groups).toList()
-        val out = LinkedHashSet(selected)
+        // a dataset that was deleted (or renamed) is no longer part of the script
+        val out = LinkedHashSet(selected.filter { name -> groups.any { it.name == name } })
+        if (out.isEmpty()) return suggest(steps, groups).toList()
         for (key in neededPools(steps)) {
             val fit = groups.filter { matches(it, key) }
             val exact = fit.filter { VaultRepository.slotKey(it.name) == key }
