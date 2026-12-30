@@ -1123,4 +1123,55 @@ test("R16 letcode: 'Enter first & last name' is the full name; 'Last name' stays
   need(got.join() === "fullName,lastName", got.join());
   await p.close();
 });
+// ---- R17 ----
+test("R17 qaplayground: quick picks in a list with Select All buttons are all kept", async ({ open, sim }) => {
+  const p = await open("r17frameworks.html", { settle: 100 });
+  await p.tap("#w5 button"); await p.wait(700);
+  for (const v of ["React", "Vue.js", "Angular"]) { await p.tap("#w5 [data-v='" + v + "']"); await p.wait(60); }
+  await p.wait(1200); await p.tap("h1, body"); await p.wait(400);
+  need(sim.steps.length === 1 && sim.steps[0].value === "React\u2016Vue.js\u2016Angular", JSON.stringify(sim.steps.map(x => x.value)));
+  await p.close();
+});
+test("R17 qaplayground: one pick in a tick list is proven by the row's tick, never tapped a second time", async ({ open }) => {
+  const p = await open("r17frameworks.html", { exec: true });
+  const r = await p.exec("fill", { id: "", css: "#w5 > button", fieldType: "choice", wanted: "Angular", hints: ["Choose Frameworks"] });
+  const got = await p.page.evaluate(() => document.querySelector("#w5 button").textContent);
+  need(r.ok && /^1 selected/.test(got), JSON.stringify([r, got]));
+  await p.close();
+});
+test("R17 huawei: a deleted day wheel step can be recorded again after the month", async ({ open, sim }) => {
+  const p = await open("huaweiwheel.html");
+  const tapCol = async id => { await p.tap("#" + id + " .hwid-ts-active"); await p.wait(1100); };
+  await tapCol("cy"); await tapCol("cd");
+  need(sim.steps.length === 2, JSON.stringify(sim.summary()));
+  const day = sim.steps.pop();
+  await p.page.evaluate(f => window.__automationRecorderForget(f), day.fid);
+  await tapCol("cm"); await tapCol("cd");
+  need(sim.steps.map(x => x.type).join() === "dobYear,dobMonth,dobDay", JSON.stringify(sim.summary()));
+  await p.close();
+});
+test("R17 proleed: a nationality the site spells its own way is still picked; the exact one wins when both exist", async ({ open }) => {
+  const p = await open("r17nat.html", { exec: true });
+  const fill = (id, wanted) => p.exec("fill", { id, css: "#" + id, fieldType: "nationality", wanted, tag: "select" });
+  const a = await fill("n", "Nigerian"), b = await fill("m", "Nigerian"), c = await fill("n", "Iranian");
+  const v = await p.page.evaluate(() => [n.value, m.value]);
+  need(a.ok && b.ok && !c.ok && v.join() === "Nigerien,Nigerian", JSON.stringify([a, b, c, v]));
+  await p.close();
+});
+test("R17 dexcaptcha: tapping a plain name or e-mail box starts no drop-down watch", async ({ open, sim }) => {
+  const p = await open("r16name.html");
+  const seen = []; p.page.on("console", m => seen.push(m.text()));
+  await p.tap("#b"); await p.wait(600);
+  need(sim.steps.length === 1 && seen.some(l => /CAPTURED/.test(l)) && !seen.some(l => /session start/.test(l)), JSON.stringify([sim.summary(), seen]));
+  await p.close();
+});
+test("R17 dhl: a confirm button that shows up late is clicked, one that never shows is given up quickly", async ({ open }) => {
+  const p = await open("r17confirm.html", { exec: true });
+  const click = () => p.exec("click", { labels: ["Use BOTSWANA"], waitMs: 3000 });
+  const t0 = Date.now(), none = await click(), took = Date.now() - t0;
+  await p.page.evaluate(() => window.ask(1200));
+  const late = await click(), out = await p.page.evaluate(() => document.getElementById("out").textContent);
+  need(!none.ok && /click target not found/.test(none.err) && took < 8000 && late.ok && out === "used", JSON.stringify([none, took, late, out]));
+  await p.close();
+});
 run(T, process.argv[2]);

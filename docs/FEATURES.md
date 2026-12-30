@@ -205,3 +205,12 @@ Single source of truth for Onyx Browser capabilities and status.
 - Text typed into a page's prompt popup is stored on the tap that opened the popup.
 - Selects that share an id, and a multi-choice drop-down inside a "multi-select" wrapper, are found correctly.
 - After a tap the run moves on once nothing is loading or changing; a page that loads shortly after a tap counts as the tap's doing and is not tapped again.
+
+### Round 17 notes
+
+- Picking several options quickly keeps all of them, also when the list only shows it is multi-choice after the first pick. A tick-list row is proven by its tick and never tapped a second time.
+- Plain text, e-mail, password, phone and code boxes start no drop-down watch, so recording on very large pages is not delayed or misread.
+- A wheel column whose step was deleted can be recorded again.
+- A nationality the site spells differently ("Nigerien" for "Nigerian") is matched when the exact spelling is not offered.
+- A confirm button after a pick ("Use BOTSWANA") is waited for up to 6 s; if the page does not ask, the step is passed, not skipped.
+- My Scripts: the text a step types into a page's prompt popup can be edited (tap the step, then "Save Script").

@@ -294,6 +294,7 @@
   let lastTextCap = null;   // v35: the last text box recorded (a year list's search box)
   let lastWheelCol = null, lastWheelAt = 0;
   const wheelSeen = new WeakMap();   // column -> time it was recorded
+  const wheelFid = new WeakMap();    // column -> the step made for it (a deleted step leaves the column free again)
   let lastTime = 0;
   let lastFieldContext = "";
   let lastFieldContextAt = 0;
@@ -1296,6 +1297,16 @@
       }
     } catch (_) {}
   }
+  // Is this a box for typed text that can be nobody's drop-down (a name, an e-mail, a phone number)? The recorder's own inputmode="none"
+  // made every such box look like one, so each tap started a watch over the whole page: slow on big pages, and the next tap was misread.
+  function plainTyping(el, type) {
+    if (!/^(confirm)?(first ?name|last ?name|middle ?name|full ?name|user ?name|email|emailmobile|password|phone|otp)\d*$/i.test(String(type || ""))) return false;
+    try {
+      if (el.tagName !== "INPUT" || el.readOnly) return false;
+      if (el.getAttribute("role") === "combobox" || el.hasAttribute("aria-haspopup") || el.hasAttribute("aria-autocomplete") || el.hasAttribute("list")) return false;
+      return kbSaved.get(el) !== "none";   // the page's OWN inputmode=none is a real sign of a picker
+    } catch (_) { return false; }
+  }
   function restoreKeyboard() {
     kbSaved.forEach(function (orig, el) {
       try { if (orig === null) el.removeAttribute("inputmode"); else el.setAttribute("inputmode", orig); } catch (_) {}
@@ -2017,7 +2028,7 @@
         return;
       }
       if (wheel) {
-        if ((lastWheelCol === actual && now - lastWheelAt < 30000) || (wheelSeen.get(actual) && now - wheelSeen.get(actual) < 120000)) { ignore("IGNORED (" + src + "): same wheel tapped again", actual); return; }
+        if (!FORGOTTEN.has(wheelFid.get(actual)) && ((lastWheelCol === actual && now - lastWheelAt < 30000) || (wheelSeen.get(actual) && now - wheelSeen.get(actual) < 120000))) { ignore("IGNORED (" + src + "): same wheel tapped again", actual); return; }
         lastWheelCol = actual; lastWheelAt = now; wheelSeen.set(actual, now);
       }
       let inferredType = wheel ? wheel.type : classify(actual);
@@ -2199,6 +2210,7 @@
       // v30: tap + the focus it causes (or a second event for the same tap) are one step
       if (!wheel && S.lastCap && S.lastCap.el === actual && Date.now() - S.lastCap.t < 1500 && !FORGOTTEN.has(S.lastCap.fid)) { S.ignored++; log("IGNORED (" + src + "): same control just recorded"); return; }
       S.lastCap = { el: actual, t: Date.now(), fid: fidNow };
+      if (wheel) wheelFid.set(actual, fidNow);
       S.captured++;
       if (!wheel && /^(country|countrycode|currency|state|city)$/i.test(String(inferredType || ""))) markPickerTap();
       log("CAPTURED (" + src + "):", tag, payload.displayLabel, "| type=" + inferredType, "kind=" + kind, "| session=" + (SESSION ? SESSION.state : "none"), "recent=" + (RECENT ? Math.round((Date.now() - RECENT.t) / 1000) + "s" : "none"), "pick=" + (pickerTappedRecently() ? "yes" : "no"), "| target=" + describe(path[0]));
@@ -2219,7 +2231,7 @@
       const movesOn = kind === "ClickNext" && !actual.hasAttribute("aria-haspopup") && !actual.hasAttribute("aria-expanded") &&
         /^(next( step)?|continue|submit|proceed|sign ?(in|up)|log ?in|register|create( an| my)? account|send( code)?|verify|finish|get started)$/i
           .test(String((actual.innerText || actual.value || "")).replace(/[^a-z ]/gi, " ").replace(/\s+/g, " ").trim());
-      if (!wheel && !isDatePart && !movesOn && DD.isCandidate(actual, inferredType)) {
+      if (!wheel && !isDatePart && !movesOn && !plainTyping(actual, inferredType) && DD.isCandidate(actual, inferredType)) {
         sessionStarted = true;
         startSession(actual, { fid: payload.fid, type: inferredType === "choice" ? "" : inferredType, css: payload.cssSelector, xpath: payload.xpath, frameHost: payload.frameHost, frameDepth: payload.frameDepth,
           displayLabel: payload.displayLabel, ariaLabel: payload.ariaLabel, placeholder: payload.placeholder });

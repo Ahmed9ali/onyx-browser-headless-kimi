@@ -942,10 +942,12 @@ const COUNTRY_NAMES = new Set("afghanistan,albania,algeria,andorra,angola,argent
       if (this.sel.length) emit(this.sel);
       return;
     }
-    const before = E.picks.concat(this.picks).filter(function (x, i, a) { return a.indexOf(x) === i && norm(x) !== norm(t); });
-    this.sel = [t];
-    emit(this.sel);   // single pick: exactly what it always did
+    // what was picked before this one, in the order it was picked (the control may only now show that it takes several)
+    const mine = this.picks, before = E.picks.filter(function (x) { return !has(mine, x); }).concat(mine)
+      .filter(function (x, i, a) { return a.indexOf(x) === i && norm(x) !== norm(t); });
     const structural = multiEvidence(info, this.host, "", "");
+    this.sel = structural ? before.concat([t]) : [t];
+    emit(this.sel);
     if (structural) { this.multi = true; E.multi = true; return; }
     if (prev && norm(prev) !== norm(t)) {
       // not tied to this session: the list may close the moment the pick is made

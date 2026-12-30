@@ -664,10 +664,23 @@
     }
     return best;
   }
+  // Sites spell some nationalities their own way. Each row lists spellings for one stored value; the FIRST word is what data holds,
+  // and another spelling is used only when the list has nothing closer. Never guessed from look-alike letters (Austrian is not Australian).
+  var NATIONALITY_SPELLINGS = [["nigerian", "nigerien"], ["filipino", "philippine", "philippino"], ["dutch", "netherlander"],
+    ["kazakh", "kazakhstani"], ["kyrgyz", "kirghiz", "kyrgyzstani"], ["argentine", "argentinian", "argentinean"], ["saudi", "saudi arabian"],
+    ["emirati", "emirian", "emiri"], ["ivorian", "ivoirian"], ["uzbek", "uzbekistani"], ["tajik", "tajikistani", "tadzhik"],
+    ["slovak", "slovakian"], ["slovene", "slovenian"], ["malagasy", "madagascan"], ["burmese", "myanmar"], ["new zealander", "new zealand"],
+    ["british", "uk"], ["american", "united states"]];
+  function otherSpelling(p, label) {
+    if (!/^nationality/i.test(String(p.fieldType || ""))) return false;
+    var want = canon(p.wanted), have = canon(label);
+    return NATIONALITY_SPELLINGS.some(function (row) { return row.indexOf(want) >= 0 && row.indexOf(have) >= 0; });
+  }
   function bestOption(sel, p) {
     var best = null, bt = 9, opts = sel.options;
     for (var i = 0; i < opts.length; i++) {
       var t = selectTier(opts[i], p);
+      if (t < 0 && otherSpelling(p, opts[i].label || opts[i].text)) t = 8;
       if (t >= 0 && t < bt) { best = opts[i]; bt = t; if (t === 0) break; }
     }
     return best ? { opt: best, tier: bt } : null;
@@ -749,7 +762,7 @@
       return -1;
     }
     if (label.indexOf(target) >= 0 || (val && val.indexOf(target) >= 0)) return 2;
-    return -1;
+    return otherSpelling(p, text(el)) ? 8 : -1;
   }
   // best tier first, then the SHORTEST text: a row always beats the container that holds it
   function pickOption(opts, p) {
@@ -1177,19 +1190,25 @@
     return out;
   }
 
+  // a row drawn with a box of its own (or inside a list that says it takes several) is ticked and unticked by clicking it
+  function isTickRow(row) {
+    try { return !!(row.querySelector("input[type=checkbox],[role=checkbox],[class*=checkbox i]") || row.closest("[aria-multiselectable=true]") || row.getAttribute("role") === "menuitemcheckbox"); }
+    catch (_) { return false; }
+  }
+
   async function clickOption(found, trigger, p) {
-    var many = p.multiIndex != null, row0 = rowOf(found) || found, tick0 = many ? tickState(row0) : "";
+    var row0 = rowOf(found) || found, tickRow = isTickRow(row0), many = p.multiIndex != null || tickRow, tick0 = tickState(row0);
     // already ticked (a repeated run on a page that kept the pick): clicking it would take it away
     if (many && tick0) return { ok: true, via: "row ticked", ticked: true };
+    var ticks = function (r) { return tickState(rowOf(r) || r) !== tick0; };
     var tries = [], cand = [rowOf(found), found], box = listBoxOf(found), sig0 = pointSig();
     cand.forEach(function (x) { if (x && tries.indexOf(x) < 0) tries.push(x); });
     for (var t = 0; t < tries.length; t++) {
       synthClick(tries[t]);
       await sleep(500);
-      if (many) {
-        var rowNow = found.isConnected ? row0 : pickOption(findOptions(), p);
-        if (rowNow && tickState(rowOf(rowNow) || rowNow) !== tick0) return { ok: true, via: "row ticked", ticked: true };
-      }
+      // the row's own tick is proof for a single pick too: the control may only show "1 selected", and a second click would untick it
+      var rowNow = found.isConnected ? row0 : (many ? pickOption(findOptions(), p) : null);
+      if (rowNow && ticks(rowNow)) return { ok: true, via: "row ticked", ticked: true };
       if (settled(p, found, box, sig0)) return { ok: true, via: "click" };
     }
     // The page ignored synthetic events. Hand the exact screen position to the engine so it can send a real touch.
@@ -1205,7 +1224,7 @@
     }
     if (!found.isConnected) { var f3 = pickOption(findOptions(), p); if (f3) found = f3; }
     var n = nativeInfo(found, null, null, null, null, true);
-    g.__ddgPick = { p: p, found: found, box: box, sig0: sig0, label: text(found).slice(0, 40) };
+    g.__ddgPick = { p: p, found: found, box: box, sig0: sig0, label: text(found).slice(0, 40), row: row0, tick0: tickRow ? tick0 : null };
     return {
       ok: false,
       err: 'clicked option <' + lower(found.tagName) + '> "' + text(found).slice(0, 40) + '" but the page ignored it' + (trigger ? ' (trigger still "' + text(trigger).slice(0, 20) + '")' : ""),
@@ -1701,6 +1720,7 @@
       if (checkDone(ce, pk.want, pk.s0) || (inp2 && inp2.checked === pk.want)) return J({ ok: true, via: "set checked" });
       return J({ ok: false, err: "a real tap did not change the checkbox" });
     }
+    if (pk.tick0 != null && pk.row.isConnected && tickState(pk.row) !== pk.tick0) return J({ ok: true, via: "real tap" });
     if (settled(pk.p, pk.found, pk.box, pk.sig0)) return J({ ok: true, via: "real tap" });
     var live = findElement(pk.p);
     return J({ ok: false, err: 'a real tap on "' + pk.label + '" did not change the field (it shows "' + (live ? text(live).slice(0, 20) : "?") + '")' });
@@ -3240,7 +3260,8 @@
       return t ? { el: t, via: "text" } : null;
     }
     var start = Date.now(), hit = null;
-    while (stillWaiting(start)) { lenient = Date.now() - start > ELEMENT_WAIT_MS * 0.6; hit = find(); if (hit) break; await sleep(300); }
+    // p.waitMs: a button the page may simply not show this time (a confirmation of a pick that changed nothing)
+    while (p.waitMs ? Date.now() - start < p.waitMs : stillWaiting(start)) { lenient = !p.waitMs && Date.now() - start > ELEMENT_WAIT_MS * 0.6; hit = find(); if (hit) break; await sleep(300); }
     if (!hit) {
       var shown = deepAll("a,button").filter(visible).slice(0, 10).map(function (x) { return text(x).slice(0, 25); });
       return J({ ok: false, err: "click target not found. labels=" + JSON.stringify(p.labels || []) +

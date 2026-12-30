@@ -57,8 +57,6 @@ fun ScriptDetailScreen(
             DataGroupSuggester.complete(originalScript.steps, VaultRepository.getRecurringGroups(), originalScript.groupNames, originalScript.knownGroups).toSet(),
         )
     }
-    var tempEmail by remember(scriptId) { mutableStateOf(originalScript.tempEmail) }
-    var openVerifyLink by remember(scriptId) { mutableStateOf(originalScript.openVerifyLink) }
     var showOtherGroups by remember(scriptId) { mutableStateOf(false) }
     var selectedDefaultGroup by remember(scriptId) { mutableStateOf(originalScript.defaultGroupName) }
     var humanize by remember(scriptId) { mutableStateOf(originalScript.humanize) }
@@ -79,6 +77,7 @@ fun ScriptDetailScreen(
     var loopWaitIn by remember { mutableStateOf("0") }
     // Choice step editor
     var choiceOptionIn by remember { mutableStateOf("") }
+    var popupTextIn by remember { mutableStateOf("") }
     var choiceKeyIn by remember { mutableStateOf("") }
 
     // ---- Drag state ----
@@ -346,22 +345,6 @@ fun ScriptDetailScreen(
                 checked = humanize,
                 onCheckedChange = { humanize = it },
             )
-            Spacer(Modifier.height(8.dp))
-            DdgSwitchRow(
-                title = "Temporary e-mail",
-                subtitle = "For sites you own or are allowed to test. Each pass gets its own inbox (5 per hour): e-mail boxes get its address, \"otp\" boxes get the code. The run stops if no inbox can be made.",
-                checked = tempEmail,
-                onCheckedChange = { tempEmail = it },
-            )
-            if (tempEmail) {
-                Spacer(Modifier.height(8.dp))
-                DdgSwitchRow(
-                    title = "Open verification link",
-                    subtitle = "After the last step, open the link from the e-mail if it points at this script's site.",
-                    checked = openVerifyLink,
-                    onCheckedChange = { openVerifyLink = it },
-                )
-            }
             Spacer(Modifier.height(24.dp))
             Text(
                 "Web Skeleton Steps",
@@ -418,6 +401,7 @@ fun ScriptDetailScreen(
                                 .clickable {
                                     choiceOptionIn = step.buttonLabel
                                     choiceKeyIn = step.dataKey
+                                    popupTextIn = step.dialogAnswer.removePrefix("text:")
                                     stepToEdit = step
                                 }
                                 .padding(12.dp),
@@ -551,9 +535,6 @@ fun ScriptDetailScreen(
                         name = scriptName,
                         groupNames = selectedGroups.toList(),
                         knownGroups = VaultRepository.getRecurringGroups().map { it.name },
-                        headless = originalScript.headless,
-                        tempEmail = tempEmail,
-                        openVerifyLink = tempEmail && openVerifyLink,
                         defaultGroupName = selectedDefaultGroup,
                         humanize = humanize,
                         steps = steps,
@@ -909,6 +890,22 @@ fun ScriptDetailScreen(
                             },
                         )
                     }
+                    // the step opened a page popup with an input box (prompt): what the replay types into it
+                    if (step.dialogAnswer.startsWith("text:")) {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Text to type into the popup", color = AutomationTheme.colors.text.secondary, fontSize = 12.sp)
+                        LoopTextField("Popup text", popupTextIn) { popupTextIn = it }
+                        Spacer(Modifier.height(8.dp))
+                        DdgPrimaryButton(
+                            text = "Save popup text",
+                            onClick = {
+                                steps = steps.map {
+                                    if (it.id == step.id) it.copy(dialogAnswer = "text:$popupTextIn") else it
+                                }
+                                stepToEdit = null
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     DdgSecondaryButton(
                         text = "Delete Step",
@@ -966,6 +963,7 @@ private fun loopLabel(step: RecordedStep, steps: List<RecordedStep>): String {
 }
 
 private fun stepSubtitle(step: RecordedStep): String = when {
+    step.dialogAnswer.startsWith("text:") -> "Types into popup: ${step.dialogAnswer.removePrefix("text:").ifEmpty { "(nothing)" }}"
     step.kind == StepKind.LoopStart -> "Loop - steps below repeat until End Loop"
     step.kind == StepKind.LoopEnd -> "Loop - repeats from the matching Start Loop"
     step.isLoop -> "Type: Loop (repeats a block of steps)"
