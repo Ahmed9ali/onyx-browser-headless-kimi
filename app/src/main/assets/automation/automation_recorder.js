@@ -37,7 +37,7 @@
         /\/cdn-cgi\/(challenge-platform|cf-challenge)|\/splashui\/challenge|\/captcha\/(arkose|challenge)/.test(p0)) return;
   } catch (_) {}
   const g = globalThis;
-  const VERSION = "v54";
+  const VERSION = "v55";
   const DEBUG = true;
 
   function log() {
@@ -1245,8 +1245,22 @@
   function clearToast() {
     try { clearTimeout(toastTimer); if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); toastEl = null; } catch (_) {}
   }
+  // v55: inside the app the messages belong to the recording panel (HUD), not to the page, where a panel at the bottom hid them.
+  // The flag is set by the app in front of this script; without it the message is drawn in the page as before.
+  function hudNote(msg, color) {
+    const note = { t: String(msg).slice(0, 140), c: String(color) };
+    if (IS_TOP) { S.note = note; return; }
+    try { window.top.postMessage({ __ddgRec: "note", t: note.t, c: note.c }, "*"); } catch (_) {}
+  }
+
+  function inApp() {   // a same-origin frame filled from here has no flag of its own: the top page's counts
+    if (g.__automationHudNotes) return true;
+    try { return !!window.top.__automationHudNotes; } catch (_) { return false; }
+  }
+
   function toast(msg, color, target) {
     if (!CFG.TOASTS) return;
+    if (inApp()) { if (!/ ready$/.test(msg)) hudNote(msg, color); return; }   // the panel shows "ready" itself
     try {
       let host = document.body || document.documentElement;
       try { const dlg = document.querySelector("dialog[open], [popover]:popover-open"); if (dlg) host = dlg; } catch (_) {}
@@ -2309,6 +2323,10 @@
     const d = ev.data;
     if (!d || typeof d !== "object" || d.__ddgRec === undefined) return;
     try {
+      if (d.__ddgRec === "note" && IS_TOP) {
+        if (ev.source !== window && typeof d.t === "string") S.note = { t: d.t.slice(0, 140), c: String(d.c || "") };
+        return;
+      }
       if (d.__ddgRec === "cap" && IS_TOP) {
         // a child frame captured a tap
         const src = ev.source;
@@ -2547,6 +2565,12 @@
       }
       if (ok) { if (!/^pending/.test(String(msg || ""))) toast("\u2713 Recorded " + (msg || "") + (label ? ": " + label : ""), "#10B981", p && p.el); }
       else if (!/^same dropdown/.test(String(msg || ""))) toast("\u2717 Not recorded: " + msg, "#DC2626", p && p.el);
+    };
+    // what the recording panel asks for several times a second: can a tap be recorded right now, and is there a new message
+    g.__automationRecorderStatus = function () {
+      const note = S.note; S.note = null;
+      const ready = !!g.__automationRecorderInstalled && S.active && S.doc === document && !(g.__ddgFramesPending > 0);
+      return JSON.stringify({ ready: ready, note: note || null });
     };
     g.__automationRecorderHealth = function () {
       return JSON.stringify({

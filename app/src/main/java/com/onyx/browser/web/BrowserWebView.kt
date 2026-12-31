@@ -44,8 +44,7 @@ class BrowserWebView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-    initialIncognito: Boolean = false,
-    val browserProfile: com.onyx.browser.profiles.BrowserProfile? = null
+    initialIncognito: Boolean = false
 ) : WebView(context, attrs, defStyleAttr) {
 
     @Volatile var isDestroyed: Boolean = false
@@ -323,14 +322,14 @@ class BrowserWebView @JvmOverloads constructor(
      * or the default profile CookieManager for normal tabs.
      */
     val cookieManager: CookieManager
-        get() = boundCookies ?: profile?.cookieManager ?: CookieManager.getInstance()
+        get() = profile?.cookieManager ?: CookieManager.getInstance()
 
     /**
      * Scoped WebStorage. Binds to the isolated incognito profile when in incognito mode,
      * or the default WebStorage for normal tabs.
      */
     val webStorage: WebStorage
-        get() = boundStorage ?: profile?.webStorage ?: WebStorage.getInstance()
+        get() = profile?.webStorage ?: WebStorage.getInstance()
 
     private fun getBaseUserAgent(prefs: com.onyx.browser.data.preferences.BrowserPreferences): String {
         return UserAgentManager.getUserAgentForTemplate(prefs.userAgentSpoofTemplate, prefs, context)
@@ -341,10 +340,6 @@ class BrowserWebView @JvmOverloads constructor(
 
     // Desktop domains are now persisted globally in BrowserPreferences
 
-    // Looked up once on the main thread: bridge threads cannot query the profile and would get the shared cookies.
-    private var boundCookies: CookieManager? = null
-    private var boundStorage: WebStorage? = null
-
     init {
         isIncognito = initialIncognito
         if (initialIncognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -354,11 +349,6 @@ class BrowserWebView @JvmOverloads constructor(
             } catch (e: Throwable) {
                 android.util.Log.e("BrowserWebView", "Failed to bind incognito profile at init", e)
             }
-        }
-        // Before anything else touches the view. A failure throws rather than leaking this tab into the normal cookies.
-        if (!initialIncognito && browserProfile != null) {
-            com.onyx.browser.profiles.ProfileManager.bind(this, browserProfile)
-            profile?.let { boundCookies = it.cookieManager; boundStorage = it.webStorage }
         }
         configureSettings()
     }
@@ -429,7 +419,7 @@ class BrowserWebView @JvmOverloads constructor(
 
 
         // Apply UA Spoofer, Network-Level Client Hints, and all persisted settings
-        settings.userAgentString = browserProfile?.userAgent?.ifBlank { null } ?: getBaseUserAgent(prefs)
+        settings.userAgentString = getBaseUserAgent(prefs)
         val isGlobalDesktop = prefs.isDesktopMode || prefs.userAgentSpoofTemplate in UserAgentManager.DESKTOP_KEYS
         isDesktopMode = isGlobalDesktop
         isDesktopModeExplicitlyToggled = false
@@ -558,7 +548,7 @@ class BrowserWebView @JvmOverloads constructor(
                 // Native Chrome environment polyfill (window.chrome, navigator.userAgentData, plugins, bridge masking)
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                     this,
-                    ChromeEnvironmentBridge.scriptFor(browserProfile?.fingerprint),
+                    ChromeEnvironmentBridge.SCRIPT,
                     setOf("*")
                 )
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
@@ -614,6 +604,12 @@ class BrowserWebView @JvmOverloads constructor(
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
                     this,
                     DevToolsManager.consoleBufferScript,
+                    setOf("*")
+                )
+                // Web Speech Synthesis is missing in Android WebView: keep pages that expect it from crashing
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                    this,
+                    SpeechCompatBridge.script,
                     setOf("*")
                 )
                 // Desktop Mode Viewport Scaling & Client Hints spoofing
@@ -1054,7 +1050,7 @@ class BrowserWebView @JvmOverloads constructor(
             lastAppliedSpoofTemplate = spoofTemplate
         }
         
-        settings.userAgentString = browserProfile?.userAgent?.ifBlank { null } ?: targetUa
+        settings.userAgentString = targetUa
         
         if (forceRefreshLayout) {
             val current = this.url

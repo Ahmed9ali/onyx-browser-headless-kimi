@@ -32,7 +32,6 @@ import com.onyx.browser.R.drawable
 val VarelaRound: FontFamily = FontFamily.Default
 
 sealed interface AutomationScreen {
-    object Sessions : AutomationScreen
     object Home : AutomationScreen
     object MyData : AutomationScreen
     
@@ -66,7 +65,6 @@ fun AutomationNavHost(
         BackHandler {
             when (current) {
                 AutomationScreen.Home -> onBack()
-                AutomationScreen.Sessions -> current = AutomationScreen.Home
                 AutomationScreen.MyData -> current = AutomationScreen.Home
                 is AutomationScreen.GroupDetail -> current = AutomationScreen.MyData
                 
@@ -95,13 +93,9 @@ fun AutomationNavHost(
                 onAddDataClick = { current = AutomationScreen.AddData(DataGroupType.RECURRING) },
                 onMyScriptsClick = { current = AutomationScreen.MyScripts },
                 onGroupClick = { name -> current = AutomationScreen.GroupDetail(name) },
-                onViewLogsClick = { current = AutomationScreen.Sessions },
+                onViewLogsClick = { current = AutomationScreen.MyData },
             )
 
-            AutomationScreen.Sessions -> AutomationSessionsScreen(
-                onBack = { current = AutomationScreen.Home },
-                onOpenScript = { current = AutomationScreen.ScriptDetail(it) },
-            )
             AutomationScreen.MyData -> MyDataScreen(
                 onBack = { current = AutomationScreen.Home },
                 onAddClick = { type -> current = AutomationScreen.AddData(type) },
@@ -118,7 +112,6 @@ fun AutomationNavHost(
                     VaultRepository.addGroup(filename, lines.ifBlank { text }, screen.type)
                     current = AutomationScreen.MyData
                 },
-                onGenerateClick = { current = AutomationScreen.GenerateData(screen.type) },
             )
 
             is AutomationScreen.PasteData -> PasteDataScreen(
@@ -140,8 +133,7 @@ fun AutomationNavHost(
 
             AutomationScreen.MyScripts -> MyScriptsScreen(
                 onBack = { current = AutomationScreen.Home },
-                onScriptClick = { current = AutomationScreen.ScriptDetail(it) },
-                onOpenSessions = { current = AutomationScreen.Sessions },
+                onScriptClick = { current = AutomationScreen.ScriptDetail(it) }
             )
             
             is AutomationScreen.ScriptDetail -> ScriptDetailScreen(

@@ -19,12 +19,6 @@ data class AutomationScript(
     val createdAt: Long,
     val updatedAt: Long,
     val steps: List<RecordedStep>,
-    /** Run in the background with no visible tab. */
-    val headless: Boolean = false,
-    /** E-mail boxes get a disposable Mail.tm inbox and "otp" boxes get the code from its message. */
-    val tempEmail: Boolean = false,
-    /** After the last step, open the verification link from that inbox (only links to the script's own site). */
-    val openVerifyLink: Boolean = false,
     /** The recurring groups that existed when [groupNames] was last chosen: a group made later can still be ticked for the script. */
     val knownGroups: List<String> = emptyList(),
 ) {
@@ -35,9 +29,6 @@ data class AutomationScript(
         put("name", name)
         put("groupNames", JSONArray(groupNames))
         put("knownGroups", JSONArray(knownGroups))
-        put("headless", headless)
-        put("tempEmail", tempEmail)
-        put("openVerifyLink", openVerifyLink)
         put("defaultGroupName", defaultGroupName)
         put("humanize", humanize)
         put("createdAt", createdAt)
@@ -76,15 +67,12 @@ data class AutomationScript(
                 url = json.optString("url"),
                 host = json.optString("host"),
                 name = json.optString("name"),
-                groupNames = groupNames,
-                defaultGroupName = json.optString("defaultGroupName"),
+                // a script's old "default data" group is one of its datasets now
+                groupNames = (groupNames + listOfNotNull(json.optString("defaultGroupName").takeIf { it.isNotBlank() })).distinct(),
                 humanize = json.optBoolean("humanize", false),
                 createdAt = json.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
                 steps = steps,
-                headless = json.optBoolean("headless", false),
-                tempEmail = json.optBoolean("tempEmail", false),
-                openVerifyLink = json.optBoolean("openVerifyLink", false),
                 knownGroups = json.optJSONArray("knownGroups")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             )
         }

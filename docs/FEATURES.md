@@ -223,3 +223,10 @@ Single source of truth for Onyx Browser capabilities and status.
 - "Nigerian" is no longer matched to "Nigerien" (Niger).
 - A dataset that was deleted or renamed is dropped from a script's selected data, and a newly made one can be picked in its place.
 - The page's console.* is no longer wrapped at load. DevTools shows console lines from the moment it is opened; earlier errors are still replayed.
+
+## Round 19 notes
+- Recording: the recording panel shows "Starting…" until the page's recorder can take a tap, then "Ready". Recorder messages (recorded, not recorded, skipped, saving) appear in the panel, not over the page.
+- Scripts can be shared as text (My Scripts → menu → Share) and imported (Import, reads the copied text). Site and steps travel; My Data and dataset names do not. Text typed into page pop-ups and recorded picks are part of the steps.
+- My Data has one list (the former Default Data groups are in it); scripts no longer have a Default Data choice; "Generate Full Form Data" is gone from Add Data.
+- Page menu: Add bookmark, Open tabs and Close tab removed. Settings: the User Scripts row removed.
+- Pages that use speech synthesis get an API with no voices where the WebView has none (`SpeechCompatBridge`).

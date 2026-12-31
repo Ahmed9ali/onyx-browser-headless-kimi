@@ -35,7 +35,6 @@ fun AddDataChoiceScreen(
     onBack: () -> Unit,
     onPasteClick: () -> Unit,
     onFileLoaded: (String, String) -> Unit,
-    onGenerateClick: () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -135,13 +134,6 @@ fun AddDataChoiceScreen(
                 title = stringResource(R.string.automation_upload_txt),
                 desc = stringResource(R.string.automation_upload_txt_desc),
                 onClick = { filePicker.launch("text/plain") },
-            )
-            Spacer(Modifier.height(12.dp))
-            ChoiceCard(
-                iconRes = drawable.ic_automation_24,
-                title = stringResource(R.string.automation_generate_form_data),
-                desc = stringResource(R.string.automation_generate_form_data_desc),
-                onClick = onGenerateClick,
             )
         }
     }

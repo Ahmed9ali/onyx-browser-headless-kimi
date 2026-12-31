@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onyx.browser.R
@@ -29,7 +30,6 @@ fun MyDataScreen(
     onGroupClick: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
     
     var groupToDelete by remember { mutableStateOf<String?>(null) }
     var groupToRename by remember { mutableStateOf<String?>(null) }
@@ -37,8 +37,7 @@ fun MyDataScreen(
     var overflowMenuFor by remember { mutableStateOf<String?>(null) }
     var showCreateGen by remember { mutableStateOf(false) }
 
-    val currentType = if (selectedTab == 0) DataGroupType.RECURRING else DataGroupType.DEFAULT
-    val groups = (if (selectedTab == 0) VaultRepository.getRecurringGroups() else VaultRepository.getDefaultGroups()).newestFirst()
+    val groups = VaultRepository.getRecurringGroups().newestFirst()
 
     Column(
         modifier = Modifier
@@ -71,52 +70,13 @@ fun MyDataScreen(
             IconButton(onClick = { showCreateGen = true }) {
                 Text("✨", fontSize = 20.sp)
             }
-            IconButton(onClick = { onAddClick(currentType) }) {
+            IconButton(onClick = { onAddClick(DataGroupType.RECURRING) }) {
                 Icon(
                     painter = painterResource(drawable.ic_add_24),
                     contentDescription = "Add Data",
                     tint = AutomationTheme.colors.icons.primary,
                 )
             }
-        }
-
-        // TABS
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = AutomationTheme.colors.backgrounds.surface,
-            contentColor = AutomationTheme.colors.brand.accentBlue,
-            indicator = { tabPositions ->
-                TabRowDefaults.SecondaryIndicator(
-                    Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                    color = AutomationTheme.colors.brand.accentBlue
-                )
-            },
-            divider = {
-                HorizontalDivider(color = AutomationTheme.colors.backgrounds.background)
-            }
-        ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { 
-                    Text(
-                        "Recurring Data", 
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selectedTab == 0) AutomationTheme.colors.text.primary else AutomationTheme.colors.text.secondary
-                    ) 
-                }
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { 
-                    Text(
-                        "Default Data", 
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selectedTab == 1) AutomationTheme.colors.text.primary else AutomationTheme.colors.text.secondary
-                    ) 
-                }
-            )
         }
 
         // Info Banner
@@ -127,11 +87,7 @@ fun MyDataScreen(
                 .padding(16.dp)
         ) {
             Text(
-                text = if (selectedTab == 0) {
-                    "Recurring data is consumed 1-by-1. Perfect for Emails, Phones, and Usernames."
-                } else {
-                    "Default data is reused infinitely. Perfect for Passwords, DOB, and Names."
-                },
+                text = "Recurring data is consumed 1-by-1. Perfect for Emails, Phones, and Usernames.",
                 color = AutomationTheme.colors.brand.accentBlue,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -144,7 +100,7 @@ fun MyDataScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No ${currentType.name.lowercase()} groups yet.",
+                    text = "No data yet.",
                     color = AutomationTheme.colors.text.secondary,
                     fontSize = 15.sp,
                 )
@@ -190,7 +146,7 @@ fun MyDataScreen(
 
     if (showCreateGen) {
         GenerateGroupDialog(
-            recurring = selectedTab == 0,
+            recurring = true,
             onDismiss = { showCreateGen = false },
             onCreated = { name, n -> Toast.makeText(context, "Created '$name' with $n values", Toast.LENGTH_SHORT).show() },
         )
@@ -264,30 +220,14 @@ private fun GroupRow(
             )
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = group.name,
-                        color = AutomationTheme.colors.text.primary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (group.type == DataGroupType.DEFAULT) Color(0xFFE0F2FE) else Color(0xFFFCE7F3),
-                                shape = RoundedCornerShape(4.dp)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (group.type == DataGroupType.DEFAULT) "DEFAULT" else "RECURRING",
-                            color = if (group.type == DataGroupType.DEFAULT) Color(0xFF0369A1) else Color(0xFFBE185D),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                Text(
+                    text = group.name,
+                    color = AutomationTheme.colors.text.primary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     text = stringResource(R.string.automation_entries_count, group.entries.size),
                     color = AutomationTheme.colors.text.secondary,

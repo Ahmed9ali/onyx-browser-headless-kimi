@@ -1202,4 +1202,33 @@ test("R18 browsing: the DevTools pre-load script leaves console.* as the engine 
   need(same, "console was replaced");
   await p.close();
 });
+test("R19 HUD: in the app the recorder's messages go to the panel, from the page and from a frame, never drawn on the page", async ({ open, sim }) => {
+  const p = await open("r19hud.html", { settle: 100 });
+  const status = () => p.page.evaluate(() => JSON.parse(window.__automationRecorderStatus()));
+  await p.page.evaluate(() => { window.__automationHudNotes = true; });
+  const first = await status();
+  await p.tap("#em"); await p.wait(900);
+  const top = await status();
+  await p.page.frames()[1].click("#fn"); await p.wait(1200);
+  const inner = await status();
+  const drawn = await Promise.all(p.page.frames().map(f => f.evaluate(() => [...document.querySelectorAll("[data-automation-hud]")].filter(e => /Recorded|saving|ready/.test(e.textContent)).length)));
+  need(first.ready && top.note && /Recorded|saving/.test(top.note.t) && inner.note && /Recorded|saving/.test(inner.note.t) && sim.steps.length === 2 && drawn.every(n => n === 0),
+    JSON.stringify([first, top, inner, drawn, sim.summary()]));
+  await p.close();
+});
+test("R19 browsing: a page that uses speech synthesis does not crash where the engine has none", async ({ open }) => {
+  const p = await open("r17nat.html", { plain: true, settle: 100 });
+  const kt = require("fs").readFileSync(require("path").join(__dirname, "../../app/src/main/java/com/onyx/browser/web/SpeechCompatBridge.kt"), "utf8");
+  const script = kt.split('val script: String = """')[1].split('""".trimIndent()')[0];
+  const out = await p.page.evaluate(async src => {
+    delete window.speechSynthesis; delete Window.prototype.speechSynthesis; delete window.SpeechSynthesisUtterance;
+    const had = "speechSynthesis" in window;
+    (0, eval)(src);
+    const u = new SpeechSynthesisUtterance("hello");
+    const err = await new Promise(done => { u.onerror = e => done(e.error); speechSynthesis.speak(u); });
+    return { had, voices: speechSynthesis.getVoices().length, err };
+  }, script);
+  need(!out.had && out.voices === 0 && out.err === "synthesis-unavailable", JSON.stringify(out));
+  await p.close();
+});
 run(T, process.argv[2]);

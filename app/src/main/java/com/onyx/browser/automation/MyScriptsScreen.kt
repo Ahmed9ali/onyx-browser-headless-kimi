@@ -1,5 +1,6 @@
 package com.onyx.browser.automation
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,7 +26,6 @@ import com.onyx.browser.R.drawable
 fun MyScriptsScreen(
     onBack: () -> Unit,
     onScriptClick: (String) -> Unit,
-    onOpenSessions: () -> Unit = {},
 ) {
     var scriptToDelete by remember { mutableStateOf<String?>(null) }
     var scriptToRename by remember { mutableStateOf<String?>(null) }
@@ -34,6 +34,7 @@ fun MyScriptsScreen(
     var scriptToRun by remember { mutableStateOf<AutomationScript?>(null) }
     var runCountInput by remember { mutableStateOf("1") }
     val screenContext = LocalContext.current
+    var scriptToImport by remember { mutableStateOf<AutomationScript?>(null) }
 
     val scripts = AutomationScriptRepository.scripts.value.sortedByDescending { it.createdAt }
 
@@ -65,6 +66,13 @@ fun MyScriptsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = {
+                val found = ScriptShareController.fromClipboard(screenContext)
+                if (found == null) Toast.makeText(screenContext, "Copy a shared script first, then tap Import", Toast.LENGTH_LONG).show()
+                else scriptToImport = found
+            }) {
+                Text("Import", color = AutomationTheme.colors.brand.accentBlue, fontSize = 14.sp)
+            }
         }
 
         if (scripts.isEmpty()) {
@@ -102,6 +110,10 @@ fun MyScriptsScreen(
                             renameInput = script.name
                             overflowMenuFor = null
                         },
+                        onShareClick = {
+                            overflowMenuFor = null
+                            ScriptShareController.share(screenContext, script)
+                        },
                         onDeleteClick = {
                             scriptToDelete = script.id
                             overflowMenuFor = null
@@ -127,13 +139,25 @@ fun MyScriptsScreen(
         )
     }
 
+    scriptToImport?.let { script ->
+        InAppConfirmDialog(
+            title = "Import script?",
+            message = "\"${script.name}\"\n${script.steps.size} steps on ${script.host}\n\nWhen run, it types your data into that site. Import it only from someone you trust.",
+            confirmLabel = "Import",
+            cancelLabel = "Cancel",
+            onConfirm = {
+                AutomationScriptRepository.saveScript(script)
+                scriptToImport = null
+            },
+            onDismiss = { scriptToImport = null },
+        )
+    }
+
     scriptToRun?.let { script ->
         VaultRepository.init(screenContext)
         val available = VaultRepository.groups.value
             .filter { g -> script.groupNames.any { it.equals(g.name, ignoreCase = true) } }
             .minOfOrNull { it.unusedCount }
-        // Headless runs in the background (watch it in Sessions); the choice is remembered per script.
-        var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
         InAppInputDialog(
             title = if (available != null) "Run how many times? ($available data sets available)" else "Run how many times?",
             value = runCountInput,
@@ -143,23 +167,9 @@ fun MyScriptsScreen(
             onConfirm = {
                 val times = (runCountInput.toIntOrNull() ?: 1).coerceIn(1, 999)
                 scriptToRun = null
-                if (runHeadless != script.headless) AutomationScriptRepository.saveScript(script.copy(headless = runHeadless))
-                if (runHeadless) {
-                    com.onyx.browser.automation.session.AutomationSessionManager.start(screenContext, script.copy(headless = true), times)
-                    onOpenSessions()
-                } else {
-                    AutomationEngine.launchScriptFromList(script, screenContext, times)
-                }
+                AutomationEngine.launchScriptFromList(script, screenContext, times)
             },
             onDismiss = { scriptToRun = null },
-            extra = {
-                DdgSwitchRow(
-                    title = "Headless",
-                    subtitle = if (runHeadless) "Runs in the background in a new temporary profile. Watch it in Sessions." else "Runs in a visible tab, in the profile new tabs use.",
-                    checked = runHeadless,
-                    onCheckedChange = { runHeadless = it },
-                )
-            },
         )
     }
 
@@ -187,6 +197,7 @@ private fun ScriptRow(
     onPlayClick: () -> Unit,
     onOverflowClick: () -> Unit,
     onRenameClick: () -> Unit,
+    onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -267,6 +278,11 @@ private fun ScriptRow(
                     icon = drawable.ic_edit_24,
                     label = "Rename",
                     onClick = onRenameClick,
+                )
+                OverflowRow(
+                    icon = drawable.ic_share,
+                    label = "Share",
+                    onClick = onShareClick,
                 )
                 OverflowRow(
                     icon = drawable.ic_fire_24,

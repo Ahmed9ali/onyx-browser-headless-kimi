@@ -58,9 +58,6 @@ fun ScriptDetailScreen(
         )
     }
     var showOtherGroups by remember(scriptId) { mutableStateOf(false) }
-    var selectedDefaultGroup by remember(scriptId) {
-        mutableStateOf(originalScript.defaultGroupName.takeIf { VaultRepository.getGroup(it) != null }.orEmpty())
-    }
     var humanize by remember(scriptId) { mutableStateOf(originalScript.humanize) }
     var steps by remember(scriptId) { mutableStateOf(originalScript.steps) }
 
@@ -160,7 +157,6 @@ fun ScriptDetailScreen(
     }
 
     val recurringGroups = VaultRepository.getRecurringGroups()
-    val defaultGroups = VaultRepository.getDefaultGroups()
 
     Column(
         modifier = Modifier
@@ -284,57 +280,6 @@ fun ScriptDetailScreen(
                             Text(if (showOtherGroups) "▴" else "▾", color = AutomationTheme.colors.text.secondary, fontSize = 16.sp)
                         }
                         if (showOtherGroups) tucked.forEach { groupRow(it) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-
-            // ---- Default Data ----
-            Text(
-                "Default Data (Password, DOB)",
-                color = AutomationTheme.colors.text.primary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Reusable data that never runs out.",
-                color = AutomationTheme.colors.text.secondary,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(8.dp))
-            DdgCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectedDefaultGroup = "" }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = selectedDefaultGroup.isBlank(),
-                        onClick = { selectedDefaultGroup = "" },
-                    )
-                    Text(
-                        "None",
-                        fontFamily = VarelaRound,
-                        fontSize = 14.sp,
-                        color = AutomationTheme.colors.text.secondary,
-                    )
-                }
-                defaultGroups.forEach { group ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedDefaultGroup = group.name }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = selectedDefaultGroup == group.name,
-                            onClick = { selectedDefaultGroup = group.name },
-                        )
-                        Text(group.name, fontFamily = VarelaRound, fontSize = 14.sp)
                     }
                 }
             }
@@ -537,7 +482,7 @@ fun ScriptDetailScreen(
                         name = scriptName,
                         groupNames = selectedGroups.toList(),
                         knownGroups = VaultRepository.getRecurringGroups().map { it.name },
-                        defaultGroupName = selectedDefaultGroup,
+                        defaultGroupName = "",
                         humanize = humanize,
                         steps = steps,
                     )

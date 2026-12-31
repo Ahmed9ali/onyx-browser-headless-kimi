@@ -670,7 +670,7 @@ fun BrowserFloatingMenuLayout(
 
                             PopupSectionDivider(dividerColor)
 
-                            // ── Section 3: Library & Tabs ──
+                            // ── Section 3: Library ──
                             PopupMenuRow(
                                 iconRes = R.drawable.ic_download,
                                 title = stringResource(R.string.downloads),
@@ -706,29 +706,6 @@ fun BrowserFloatingMenuLayout(
                                         )
                                     )
                                 }
-                            )
-
-                            if (!isHomePage) {
-                                PopupMenuRow(
-                                    iconRes = if (isBookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_add,
-                                    title = stringResource(
-                                        if (isBookmarked) R.string.bookmark_menu_remove
-                                        else R.string.bookmark_menu_add
-                                    ),
-                                    iconTint = if (isBookmarked) MaterialTheme.colorScheme.primary else iconTint,
-                                    labelColor = labelColor,
-                                    testTag = "menu_toggle_bookmark",
-                                    onClick = onToggleBookmark
-                                )
-                            }
-
-                            PopupMenuRow(
-                                iconRes = R.drawable.ic_tabs,
-                                title = stringResource(R.string.menu_recent_tabs),
-                                iconTint = iconTint,
-                                labelColor = labelColor,
-                                testTag = "menu_open_tabs",
-                                onClick = onOpenTabsClick
                             )
 
                             // ── Section 4: Page Tools (only on webpages) ──
@@ -816,16 +793,6 @@ fun BrowserFloatingMenuLayout(
                                     )
                                 }
 
-                                if (onCloseTabClick != null) {
-                                    PopupMenuRow(
-                                        iconRes = R.drawable.ic_close,
-                                        title = stringResource(R.string.close_tab),
-                                        iconTint = iconTint,
-                                        labelColor = labelColor,
-                                        testTag = "menu_close_tab",
-                                        onClick = onCloseTabClick
-                                    )
-                                }
                             }
 
                             PopupSectionDivider(dividerColor)

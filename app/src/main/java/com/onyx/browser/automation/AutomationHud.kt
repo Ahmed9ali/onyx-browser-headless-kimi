@@ -1,5 +1,6 @@
 package com.onyx.browser.automation
 
+import kotlinx.coroutines.delay
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -141,8 +142,10 @@ private fun HudRecordingPanel() {
     val host = AutomationEngine.hudRecordingHost
     val isPaused = AutomationEngine.hudRecordingPaused
 
+    val isReady = AutomationEngine.hudRecorderReady
+
     HudContainer(
-        title = if (isPaused) "⏸ Paused" else "● Recording",
+        title = if (isPaused) "⏸ Paused" else if (isReady) "● Recording" else "◌ Starting…",
         subtitle = if (isPaused) "Website unlocked." else "${steps.size} step(s) captured",
         onClose = null
     ) {
@@ -162,7 +165,7 @@ private fun RecordingCapturePanel(steps: List<RecordedStep>, isPaused: Boolean) 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (steps.isEmpty()) {
             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text("No steps yet — tap a field above.", color = AutomationTheme.colors.text.secondary, fontFamily = VarelaRound, fontSize = 12.sp)
+                Text("No steps yet.", color = AutomationTheme.colors.text.secondary, fontFamily = VarelaRound, fontSize = 12.sp)
             }
         } else {
             // Always show the newest steps: follow the list to its end whenever a step is added, and size it for 4 rows.
@@ -181,7 +184,9 @@ private fun RecordingCapturePanel(steps: List<RecordedStep>, isPaused: Boolean) 
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
+        if (!isPaused) RecorderStatusLine()
+        Spacer(Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DdgSecondaryButton(text = "Cancel", onClick = { AutomationEngine.cancelRecording() }, modifier = Modifier.weight(1f))
             if (isPaused) DdgPrimaryButton(text = "Resume", onClick = { AutomationEngine.resumeRecording() }, modifier = Modifier.weight(1f))
@@ -190,6 +195,38 @@ private fun RecordingCapturePanel(steps: List<RecordedStep>, isPaused: Boolean) 
         Spacer(Modifier.height(6.dp))
         DdgPrimaryButton(text = "Stop & Save", onClick = { AutomationEngine.stopRecordingAndPromptSave() }, modifier = Modifier.fillMaxWidth(), enabled = steps.isNotEmpty())
     }
+}
+
+/** What the recorder is doing: not ready yet, ready for a tap, or what happened to the last one (kept for a few seconds). */
+@Composable
+private fun RecorderStatusLine() {
+    val ready = AutomationEngine.hudRecorderReady
+    val note = AutomationEngine.hudRecorderNote
+    var fresh by remember { mutableStateOf(false) }
+    LaunchedEffect(note) {
+        fresh = false
+        val left = if (note == null) 0L else note.at + 3500L - System.currentTimeMillis()
+        if (left > 0L) {
+            fresh = true
+            delay(left)
+            fresh = false
+        }
+    }
+    val (text, color) = when {
+        !ready -> "Getting the recorder ready — wait before tapping" to "#D97706"
+        fresh && note != null -> note.text to note.color
+        else -> "Ready — tap a field" to "#10B981"
+    }
+    val background = try { Color(android.graphics.Color.parseColor(color)) } catch (_: Exception) { Color(0xFF2563EB) }
+    Text(
+        text,
+        color = Color.White,
+        fontFamily = VarelaRound,
+        fontSize = 12.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().background(background, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -473,19 +510,6 @@ private fun HudRunSetupPanel() {
             }
             
             Spacer(Modifier.height(12.dp))
-            
-            Text("Default Data", color = AutomationTheme.colors.text.primary, fontFamily = VarelaRound, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Box(modifier = Modifier.fillMaxWidth().background(AutomationTheme.colors.backgrounds.background, RoundedCornerShape(8.dp)).padding(12.dp)) {
-                Text(
-                    text = if (selectedDefaultGroup.isBlank()) "None (Uses Recurring)" else selectedDefaultGroup,
-                    fontFamily = VarelaRound, 
-                    fontSize = 14.sp, 
-                    color = if (selectedDefaultGroup.isBlank()) AutomationTheme.colors.text.secondary else AutomationTheme.colors.text.primary
-                )
-            }
-            
-            Spacer(Modifier.height(16.dp))
             
             Text("Repeat Count", color = AutomationTheme.colors.text.primary, fontFamily = VarelaRound, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))

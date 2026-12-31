@@ -281,3 +281,9 @@ To prevent the Android Low Memory Killer (LMK) from killing Onyx during heavy de
 To eliminate the 200–400ms main-thread hitch caused by loading `libwebviewchromium.so`, spawning Chromium sandbox processes, and initializing the V8 JavaScript engine during cold launch:
 - In `BrowserApplication.onCreate()`, `preWarmChromiumRuntimeAsync()` leverages `androidx.webkit:webkit:1.16.0+`'s `WebViewCompat.startUpWebView`.
 - Offloads Chromium C++ native runtime and sandbox initialization to a dedicated background worker thread (`OnyxChromiumPreWarm`), priming the webview subsystem concurrently while the application initializes databases and UI resources.
+
+### Speech synthesis compatibility
+`SpeechCompatBridge.script` is added at document start in `BrowserWebView`; it only defines `speechSynthesis` / `SpeechSynthesisUtterance` when the engine lacks them (no voices; `speak()` fires an `error` event).
+
+### Recorder status
+The engine prefixes the recorder with `window.__automationHudNotes=true` and polls `__automationRecorderStatus()` for `{ready, note}`; the recording panel draws both.

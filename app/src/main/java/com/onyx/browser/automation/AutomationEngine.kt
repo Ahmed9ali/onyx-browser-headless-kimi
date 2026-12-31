@@ -219,6 +219,17 @@ object AutomationEngine {
     var hudRecordingPaused by mutableStateOf(false); private set
     var hudRecordingHost by mutableStateOf(""); private set
     var hudRecordingUrl by mutableStateOf(""); private set
+    /** True when the page's recorder confirms that a tap made now is recorded. */
+    var hudRecorderReady by mutableStateOf(false); private set
+    /** The recorder's latest message ("Recorded ...", "Not recorded ..."), shown in the recording panel. */
+    var hudRecorderNote by mutableStateOf<RecorderNote?>(null); private set
+    private var recorderHeld = false   // start-up still running (frames may be reloaded): not ready yet
+
+    data class RecorderNote(val text: String, val color: String, val at: Long)
+
+    private fun showRecorderNote(text: String, color: String) {
+        hudRecorderNote = RecorderNote(text, color, System.currentTimeMillis())
+    }
 
     var hudAvailableScripts by mutableStateOf<List<AutomationScript>>(emptyList()); private set
     var hudSelectedScript by mutableStateOf<AutomationScript?>(null); private set
@@ -2010,17 +2021,21 @@ object AutomationEngine {
         hudRecordedSteps = emptyList()
         hudRecordingPaused = false
         hudRecordingPhase = RecordingPhase.Capturing
+        hudRecorderReady = false
+        hudRecorderNote = null
+        recorderHeld = true
         hudMode = HudMode.Recording
         hudVisible = true
         Log.d(TAG, "startRecording: url=$url, host=$hudRecordingHost")
         installRecorder(webView)
         startRecorderPoll()
+        mainHandler.postDelayed({ recorderHeld = false }, 2500)   // never stay "Starting" if the step below does not run
         webView.postDelayed({
             if (hudMode == HudMode.Recording && hudRecordingPhase == RecordingPhase.Capturing) {
                 loadRecorder()?.let { webView.evaluateJavascript(it) { Log.d(TAG, "Recorder injected (delayed in startRecording)") } }
                 checkRecorderHealth(webView)
-                reloadFramesForRecorder(webView)
-            }
+                reloadFramesForRecorder(webView)   // releases the hold once it knows how many frames it restarted
+            } else recorderHeld = false
         }, 600)
     }
 
@@ -2031,12 +2046,15 @@ object AutomationEngine {
      */
     private fun reloadFramesForRecorder(webView: WebView) {
         webView.evaluateJavascript(
-            "(function(){var n=0;try{var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){var f=fs[i];var r=f.getBoundingClientRect();var s=f.getAttribute('src')||'';if(r.width>80&&r.height>80&&/^(https?:)?\\/\\//i.test(s)){f.src=f.src;n++;}}}catch(e){}return n;})()"
+            "(function(){var n=0;try{var fs=document.querySelectorAll('iframe');window.__ddgFramesPending=0;" +
+                "var done=function(){if(window.__ddgFramesPending>0)window.__ddgFramesPending--;};" +
+                "for(var i=0;i<fs.length;i++){var f=fs[i];var r=f.getBoundingClientRect();var s=f.getAttribute('src')||'';" +
+                "if(r.width>80&&r.height>80&&/^(https?:)?\\/\\//i.test(s)){window.__ddgFramesPending++;f.addEventListener('load',done,{once:true});f.src=f.src;n++;}}" +
+                "setTimeout(function(){window.__ddgFramesPending=0;},6000);}catch(e){}return n;})()"
         ) { v ->
+            recorderHeld = false
             val n = v?.trim('"')?.toIntOrNull() ?: 0
-            if (n > 0 && hudMode == HudMode.Recording) {
-                Toast.makeText(appContext, "Attaching to $n embedded frame(s)...", Toast.LENGTH_SHORT).show()
-            }
+            if (n > 0 && hudMode == HudMode.Recording) showRecorderNote("Attaching to $n embedded frame(s)\u2026", "#2563EB")
         }
     }
 
@@ -2106,7 +2124,7 @@ object AutomationEngine {
             }
         }
         recorderPoll = r
-        mainHandler.postDelayed(r, 400)
+        mainHandler.postDelayed(r, 100)
     }
 
     private fun stopRecorderPoll() {
@@ -2117,6 +2135,9 @@ object AutomationEngine {
     private fun pollRecorderOnce() {
         val pollTab = activeTabId
         val webView = webViewOfTab(pollTab) ?: return
+        webView.evaluateJavascript(
+            "(function(){try{return window.__automationRecorderStatus ? window.__automationRecorderStatus() : '';}catch(e){return '';}})()"
+        ) { raw -> onRecorderStatus(raw) }
         webView.evaluateJavascript(
             "(function(){try{return window.__automationRecorderDrain ? window.__automationRecorderDrain() : '';}catch(e){return '';}})()"
         ) { raw ->
@@ -2133,6 +2154,18 @@ object AutomationEngine {
                 Log.w(TAG, "recorder poll parse fail: ${e.message}")
             }
         }
+    }
+
+    private fun onRecorderStatus(raw: String?) {
+        if (hudMode != HudMode.Recording) return
+        val status = try {
+            (JSONTokener(raw.orEmpty()).nextValue() as? String)?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+        } catch (_: Exception) { null }
+        // no status = the page has no recorder yet (a new page is still loading)
+        hudRecorderReady = !recorderHeld && status?.optBoolean("ready", false) == true
+        val note = status?.optJSONObject("note") ?: return
+        val text = sanitizeString(note.optString("t", ""), 140)
+        if (text.isNotBlank()) showRecorderNote(text, note.optString("c", ""))
     }
 
     fun onRecorderElementCaptured(json: String, tabId: String?) {
@@ -2593,7 +2626,7 @@ object AutomationEngine {
     } catch (e: Exception) { Log.e(TAG, "automation_dropdown.js missing from assets/automation/"); "" }
 
     private fun loadRecorder(): String? = try {
-        appContext?.assets?.open("automation/automation_recorder.js")?.bufferedReader()?.use { it.readText() }?.let { dropdownModule() + "\n;\n" + it }
+        appContext?.assets?.open("automation/automation_recorder.js")?.bufferedReader()?.use { it.readText() }?.let { "window.__automationHudNotes=true;\n" + dropdownModule() + "\n;\n" + it }
     } catch (e: Exception) { null }
 
     private fun mountHudOverlayIfNeeded(webView: WebView, retry: Int = 0) {
