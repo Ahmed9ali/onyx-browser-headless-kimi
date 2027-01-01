@@ -290,13 +290,6 @@ fun SettingsScreen(
                 )
 
                 PreferenceItem(
-                    title = "User-Agent Client",
-                    subtitle = userAgentText,
-                    icon = Icons.Default.Devices,
-                    onClick = onUserAgentClick
-                )
-
-                PreferenceItem(
                     title = "Site Permissions",
                     subtitle = "Camera, microphone, location, and data per site",
                     icon = Icons.Default.Security,

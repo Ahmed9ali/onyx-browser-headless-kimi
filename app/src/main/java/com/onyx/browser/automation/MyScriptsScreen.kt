@@ -1,11 +1,7 @@
 package com.onyx.browser.automation
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,7 +38,7 @@ fun MyScriptsScreen(
     var runCountInput by remember { mutableStateOf("1") }
     val screenContext = LocalContext.current
     var scriptToImport by remember { mutableStateOf<AutomationScript?>(null) }
-    val pickScriptFile = rememberLauncherForActivityResult(PickAnyFile()) { uri ->
+    val pickScriptFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val found = ScriptShareController.fromFile(screenContext, uri)
         if (found == null) Toast.makeText(screenContext, "This is not a shared script .txt file", Toast.LENGTH_LONG).show()
@@ -79,7 +75,7 @@ fun MyScriptsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { pickScriptFile.launch(Unit) }) {
+            TextButton(onClick = { pickScriptFile.launch("*/*") }) {
                 Text("Import", color = AutomationTheme.colors.brand.accentBlue, fontSize = 14.sp)
             }
         }
@@ -347,21 +343,4 @@ private fun OverflowRow(
             fontSize = 14.sp,
         )
     }
-}
-
-/**
- * "Get content" through a chooser: file manager apps are offered beside the system picker, so a script can come from any
- * folder. The type is left open because many apps label a .txt file differently; [ScriptShareController] checks the file.
- */
-private class PickAnyFile : ActivityResultContract<Unit, Uri?>() {
-    override fun createIntent(context: Context, input: Unit): Intent {
-        val pick = Intent(Intent.ACTION_GET_CONTENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("*/*")
-            .putExtra("android.content.extra.SHOW_ADVANCED", true)   // lists internal storage in the system picker
-        return Intent.createChooser(pick, "Choose a script file")
-    }
-
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
-        if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
