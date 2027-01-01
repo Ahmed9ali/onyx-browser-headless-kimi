@@ -1,6 +1,5 @@
 package com.onyx.browser.automation
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +33,7 @@ fun MyScriptsScreen(
     var scriptToRun by remember { mutableStateOf<AutomationScript?>(null) }
     var runCountInput by remember { mutableStateOf("1") }
     val screenContext = LocalContext.current
+    var showImport by remember { mutableStateOf(false) }
     var scriptToImport by remember { mutableStateOf<AutomationScript?>(null) }
 
     val scripts = AutomationScriptRepository.scripts.value.sortedByDescending { it.createdAt }
@@ -66,11 +66,7 @@ fun MyScriptsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = {
-                val found = ScriptShareController.fromClipboard(screenContext)
-                if (found == null) Toast.makeText(screenContext, "Copy a shared script first, then tap Import", Toast.LENGTH_LONG).show()
-                else scriptToImport = found
-            }) {
+            TextButton(onClick = { showImport = true }) {
                 Text("Import", color = AutomationTheme.colors.brand.accentBlue, fontSize = 14.sp)
             }
         }
@@ -139,6 +135,13 @@ fun MyScriptsScreen(
         )
     }
 
+    if (showImport) {
+        PasteScriptDialog(
+            onImport = { found -> showImport = false; scriptToImport = found },
+            onDismiss = { showImport = false },
+        )
+    }
+
     scriptToImport?.let { script ->
         InAppConfirmDialog(
             title = "Import script?",
@@ -158,6 +161,8 @@ fun MyScriptsScreen(
         val available = VaultRepository.groups.value
             .filter { g -> script.groupNames.any { it.equals(g.name, ignoreCase = true) } }
             .minOfOrNull { it.unusedCount }
+        // Headless runs in the background (watch it in Sessions); the choice is remembered per script.
+        var runHeadless by remember(script.id) { mutableStateOf(script.headless) }
         InAppInputDialog(
             title = if (available != null) "Run how many times? ($available data sets available)" else "Run how many times?",
             value = runCountInput,
@@ -170,6 +175,14 @@ fun MyScriptsScreen(
                 AutomationEngine.launchScriptFromList(script, screenContext, times)
             },
             onDismiss = { scriptToRun = null },
+            extra = {
+                DdgSwitchRow(
+                    title = "Headless",
+                    subtitle = if (runHeadless) "Runs in the background in a new temporary profile. Watch it in Sessions." else "Runs in a visible tab, in the profile new tabs use.",
+                    checked = runHeadless,
+                    onCheckedChange = { runHeadless = it },
+                )
+            },
         )
     }
 
@@ -322,4 +335,36 @@ private fun OverflowRow(
             fontSize = 14.sp,
         )
     }
+}
+/** A box to paste a shared script into; "Import" reads it and, if it is one, asks to confirm. */
+@Composable
+private fun PasteScriptDialog(onImport: (AutomationScript) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import script") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; failed = false },
+                    placeholder = { Text("Paste the shared script text here") },
+                    isError = failed,
+                    minLines = 5,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (failed) Text("This is not a complete shared script. Copy the whole message and paste it again.",
+                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = {
+                val found = ScriptShareController.parse(text)
+                if (found == null) failed = true else onImport(found)
+            }) { Text("Import") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

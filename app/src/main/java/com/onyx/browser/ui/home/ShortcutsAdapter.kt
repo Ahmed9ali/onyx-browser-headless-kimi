@@ -65,6 +65,10 @@ class ShortcutsAdapter(
             parent,
             false
         )
+        // four tiles and a half in view, so it shows that the row can be swiped
+        val available = parent.width - parent.paddingLeft - parent.paddingRight
+        val width = if (available > 0) (available / 4.5f).toInt() else (76 * parent.resources.displayMetrics.density).toInt()
+        binding.root.layoutParams = RecyclerView.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         return ShortcutViewHolder(binding)
     }
 

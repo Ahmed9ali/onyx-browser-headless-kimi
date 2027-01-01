@@ -187,7 +187,7 @@ class MenuBottomSheet : DialogFragment() {
                 var isBookmarked by remember { mutableStateOf(false) }
                 var showGroupPicker by remember { mutableStateOf(false) }
                 val db = remember { AppDatabase.getInstance(requireContext()) }
-                val cachedUpdate = remember { AppUpdateManager.getCachedUpdate(requireContext()) }
+                val cachedUpdate: com.onyx.browser.update.UpdateInfo? = null
                 val isDefault = remember { isDefaultBrowser() }
 
                 LaunchedEffect(currentUrl) {

@@ -20,7 +20,7 @@ import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.recyclerview.widget.DefaultItemAnimator
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.onyx.browser.MainActivity
@@ -353,8 +353,8 @@ class HomeScreenController(
             }
         )
 
-        val shortcutSpanCount = if (activity.resources.configuration.screenWidthDp >= 600) 6 else 4
-        home.rvShortcuts.layoutManager = GridLayoutManager(activity, shortcutSpanCount)
+        // one row, swiped sideways; the Add tile is at its end
+        home.rvShortcuts.layoutManager = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
         home.rvShortcuts.adapter = shortcutsAdapter
         home.rvShortcuts.itemAnimator = DefaultItemAnimator().apply {
             moveDuration = 180
@@ -365,7 +365,7 @@ class HomeScreenController(
         var draggedShortcut: ShortcutItem? = null
 
         val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.START or ItemTouchHelper.END,
+            ItemTouchHelper.START or ItemTouchHelper.END,
             0
         ) {
             override fun getDragDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {

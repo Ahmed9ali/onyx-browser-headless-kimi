@@ -64,16 +64,12 @@ import com.onyx.browser.ui.components.PreferenceItem
 import com.onyx.browser.ui.theme.AccentColorManager
 import com.onyx.browser.ui.theme.OnyxTheme
 import com.onyx.browser.update.AppUpdateManager
-import com.onyx.browser.update.AppUpdatePromptHelper
-import com.onyx.browser.update.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AboutActivity : AppCompatActivity() {
 
-    private var isCheckingUpdate by mutableStateOf(false)
-    private var updateStatusText by mutableStateOf("")
 
     private var versionBadgeText by mutableStateOf("")
     private var versionFullText by mutableStateOf("")
@@ -89,7 +85,6 @@ class AboutActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val prefs = BrowserPreferences.getInstance(this)
-        updateStatusText = getString(R.string.check_for_updates_desc)
         loadAppAndSystemInfo()
 
         setContent {
@@ -110,8 +105,6 @@ class AboutActivity : AppCompatActivity() {
                     deviceModel = deviceModelText,
                     webViewVersion = webViewVersionText,
                     webViewPackage = webViewPackageText,
-                    updateStatus = updateStatusText,
-                    isCheckingUpdate = isCheckingUpdate,
                     onCopyVersion = {
                         copyToClipboard(getString(R.string.about_app_version), versionFullText)
                     },
@@ -123,27 +116,11 @@ class AboutActivity : AppCompatActivity() {
                     },
                     onCopyWebViewInfo = {
                         copyToClipboard(getString(R.string.about_webview_version), "$webViewVersionText ($webViewPackageText)")
-                    },
-                    onCheckUpdatesClick = {
-                        performUpdateCheck(manual = true)
-                    },
-                    onContactDeveloperClick = {
-                        openUrl("https://t.me/abidhasansojib")
-                    },
-                    onReportBugClick = {
-                        openUrl("https://github.com/abidhasansojib/onyx-browser/issues")
                     }
                 )
             }
         }
 
-        // Automatically perform a non-blocking update check on screen launch
-        performUpdateCheck(manual = false)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        AppUpdatePromptHelper.handleResumeInstall(this)
     }
 
     private fun loadAppAndSystemInfo() {
@@ -196,72 +173,11 @@ class AboutActivity : AppCompatActivity() {
         webViewPackageText = webViewPackage?.packageName ?: "Android System WebView"
     }
 
-    private fun performUpdateCheck(manual: Boolean) {
-        if (isCheckingUpdate) return
-        isCheckingUpdate = true
-        updateStatusText = getString(R.string.checking_for_updates)
-
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                AppUpdateManager.checkForUpdate(this@AboutActivity)
-            }
-
-            withContext(Dispatchers.Main) {
-                isCheckingUpdate = false
-
-                when (result) {
-                    is UpdateCheckResult.Available -> {
-                        updateStatusText = "${getString(R.string.update_available)} (${result.updateInfo.tagName})"
-                        AppUpdatePromptHelper.showUpdateAvailableDialog(this@AboutActivity, result.updateInfo)
-                    }
-                    is UpdateCheckResult.UpToDate -> {
-                        updateStatusText = getString(R.string.app_up_to_date)
-                        if (manual) {
-                            MaterialAlertDialogBuilder(this@AboutActivity)
-                                .setTitle(R.string.app_up_to_date)
-                                .setMessage(getString(R.string.app_up_to_date_desc, "v${result.currentVersion}"))
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show()
-                        }
-                    }
-                    is UpdateCheckResult.RateLimited -> {
-                        updateStatusText = "Check limit reached"
-                        if (manual) {
-                            MaterialAlertDialogBuilder(this@AboutActivity)
-                                .setTitle("Update Check")
-                                .setMessage(result.message)
-                                .setPositiveButton(R.string.view_on_github) { _, _ ->
-                                    openUrl("https://github.com/abidhasansojib/onyx-browser/releases")
-                                }
-                                .setNegativeButton(R.string.cancel, null)
-                                .show()
-                        }
-                    }
-                    is UpdateCheckResult.Error -> {
-                        updateStatusText = getString(R.string.check_for_updates_desc)
-                        if (manual) {
-                            Toast.makeText(this@AboutActivity, result.message, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun copyToClipboard(label: String, text: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText(label, text)
         clipboard.setPrimaryClip(clip)
         Toast.makeText(this, getString(R.string.copied_to_clipboard, label), Toast.LENGTH_SHORT).show()
-    }
-
-    private fun openUrl(url: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, "Could not open link: $url", Toast.LENGTH_SHORT).show()
-        }
     }
 }
 
@@ -276,15 +192,10 @@ private fun AboutScreen(
     deviceModel: String,
     webViewVersion: String,
     webViewPackage: String,
-    updateStatus: String,
-    isCheckingUpdate: Boolean,
     onCopyVersion: () -> Unit,
     onCopyPackageName: () -> Unit,
     onCopyOsInfo: () -> Unit,
-    onCopyWebViewInfo: () -> Unit,
-    onCheckUpdatesClick: () -> Unit,
-    onContactDeveloperClick: () -> Unit,
-    onReportBugClick: () -> Unit
+    onCopyWebViewInfo: () -> Unit
 ) {
     val scrollState = rememberScrollState()
 
@@ -292,7 +203,7 @@ private fun AboutScreen(
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.about_title),
-                subtitle = "Engine, build & community info",
+                subtitle = "Engine & build info",
                 onBackClick = onBackClick
             )
         },
@@ -449,42 +360,6 @@ private fun AboutScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                )
-
-                PreferenceItem(
-                    title = stringResource(R.string.check_for_updates),
-                    subtitle = updateStatus,
-                    icon = Icons.Default.SystemUpdate,
-                    onClick = onCheckUpdatesClick,
-                    trailingContent = if (isCheckingUpdate) {
-                        {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.5.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else null
-                )
-            }
-
-            ExpressiveSectionHeader(
-                title = stringResource(R.string.about_section_support),
-                icon = Icons.Default.Forum
-            )
-            CardContainer {
-                PreferenceItem(
-                    title = stringResource(R.string.about_contact_dev),
-                    subtitle = stringResource(R.string.about_contact_dev_desc),
-                    icon = Icons.Default.Forum,
-                    onClick = onContactDeveloperClick
-                )
-
-                PreferenceItem(
-                    title = stringResource(R.string.about_report_bug),
-                    subtitle = stringResource(R.string.about_report_bug_desc),
-                    icon = Icons.Default.BugReport,
-                    onClick = onReportBugClick
                 )
             }
         }

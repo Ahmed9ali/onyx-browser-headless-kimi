@@ -1005,6 +1005,7 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
 
         checkNotificationPermissionForDownloads()
         setupAppUpdateChecker()
+        setupAutomationKeyboardGuard()
 
         lifecycleScope.launch {
             if (preferences.isClearOnExitEnabled && preferences.hasPendingExitClearance) {
@@ -1015,10 +1016,11 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
             tabManager.hibernateIdleTabs()
             isTabsRestored = true
             observeTabs()
+            val arrivedWhileStarting = pendingIntent != null   // onNewIntent also replaces [intent], so comparing the two says nothing
             val intentToHandle = pendingIntent ?: intent
             pendingIntent = null
             val isActionIntent = intentToHandle?.action?.startsWith("com.onyx.browser.action.") == true
-            if (savedInstanceState == null || intentToHandle != intent || isActionIntent) {
+            if (savedInstanceState == null || arrivedWhileStarting || isActionIntent) {
                 handleIncomingIntent(intentToHandle)
             }
         }
@@ -2550,6 +2552,19 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
         binding.badgeBottomMenuUpdate.visibility = vis
     }
 
+    /** Recording and replay keep the keyboard away; applies the change at once when they start, pause or end. */
+    private fun setupAutomationKeyboardGuard() {
+        lifecycleScope.launch {
+            androidx.compose.runtime.snapshotFlow { com.onyx.browser.automation.AutomationEngine.keyboardBlocked() }
+                .collect { blocked ->
+                    val webView = tabManager.getActiveWebView() ?: return@collect
+                    val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    imm.restartInput(webView)
+                    if (blocked) imm.hideSoftInputFromWindow(webView.windowToken, 0)
+                }
+        }
+    }
+
     private fun setupAppUpdateChecker() {
         updateMenuUpdateBadge()
 
@@ -3384,6 +3399,10 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (intent != null && (intent.action?.startsWith("com.onyx.browser.action.") == true || extractUrlFromIntent(intent) != null)) {
+            // the tab list may be open over the page: the link's tab must come to the front, not stay behind it
+            supportFragmentManager.fragments.filterIsInstance<TabSwitcherBottomSheet>().forEach { it.closeForIncomingTab() }
+        }
         if (handleShortcuts(intent)) return
         if (intent == null) return
         val targetUrl = extractUrlFromIntent(intent) ?: return

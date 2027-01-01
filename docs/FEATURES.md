@@ -230,3 +230,10 @@ Single source of truth for Onyx Browser capabilities and status.
 - My Data has one list (the former Default Data groups are in it); scripts no longer have a Default Data choice; "Generate Full Form Data" is gone from Add Data.
 - Page menu: Add bookmark, Open tabs and Close tab removed. Settings: the User Scripts row removed.
 - Pages that use speech synthesis get an API with no voices where the WebView has none (`SpeechCompatBridge`).
+
+## Round 20 notes
+- While a recording captures or a replay works the page, the keyboard does not come up (`AutomationEngine.keyboardBlocked()`); paused, saving, captcha/data waits and normal browsing are unaffected.
+- Script import: a paste box (My Scripts → Import).
+- The tab list opens at the current tab. A link from another app closes the tab list and shows its tab, also when Android had destroyed the screen.
+- About: no update check, no update popup, no Support & Community section.
+- Homepage shortcuts: one sideways row; Bookmarks, History and Downloads tiles removed.

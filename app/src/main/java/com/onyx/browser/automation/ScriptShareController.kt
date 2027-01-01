@@ -1,6 +1,5 @@
 package com.onyx.browser.automation
 
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -54,9 +53,4 @@ object ScriptShareController {
         }
     }
 
-    fun fromClipboard(context: Context): AutomationScript? {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
-        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: return null
-        return parse(text)
-    }
 }

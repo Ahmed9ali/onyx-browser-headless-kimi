@@ -165,6 +165,14 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
     private var customUndoAction: (() -> Unit)? = null
     private val snapshotRevision = mutableIntStateOf(0)
 
+    /** Closes the switcher because another tab is being brought up (a link from another app): its own selection is not applied. */
+    fun closeForIncomingTab() {
+        isDismissing = true
+        dismissAllowingStateLoss()
+    }
+
+    private var restoredLeftover = false
+
     fun refreshTabsList() {
         snapshotRevision.intValue++
     }
@@ -172,7 +180,9 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setStyle(STYLE_NORMAL, R.style.Theme_OnyxBrowser_TabSwitcher)
-        if (TabCoordinator.activeInstance == null) {
+        // a sheet brought back by Android after it destroyed the screen has none of its callbacks: it cannot open anything
+        restoredLeftover = savedInstanceState != null
+        if (TabCoordinator.activeInstance == null || restoredLeftover) {
             dismissAllowingStateLoss()
             return
         }
@@ -208,7 +218,7 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        if (!isDismissing) {
+        if (!isDismissing && !restoredLeftover) {
             isDismissing = true
             val currentActive = tabManager.activeTab.value
             if (currentActive != null) {
@@ -688,6 +698,16 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
                         val displayKeys = if (dragEnabled && dragState.useLocalOrder) dragState.order.toList() else gridKeys
                         val ringColor = MaterialTheme.colorScheme.primary
                         val cardCornerPx = with(LocalDensity.current) { 20.dp.toPx() }
+                        // open where the user is: the current tab (or its group), else the newest one at the end
+                        LaunchedEffect(isViewingIncognito, isViewingGroupsOnly) {
+                            if (!isViewingGroupsOnly && tabSearchQuery.isBlank() && displayKeys.isNotEmpty()) {
+                                val current = activeTab?.let { a -> currentTabs.firstOrNull { it.id == a.id } }
+                                val gid = current?.groupId
+                                val key = if (gid != null && gid in validGroupIds) groupGridKey(gid) else current?.id
+                                val at = displayKeys.indexOfFirst { it == key }.takeIf { it >= 0 } ?: displayKeys.lastIndex
+                                gridState.scrollToItem(at)
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

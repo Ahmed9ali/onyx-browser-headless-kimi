@@ -143,7 +143,7 @@ object AutomationSessionManager {
         }
         val repeat = repeatCount.coerceIn(1, 999)
         val id = "s" + UUID.randomUUID().toString().replace("-", "").take(8)
-        val provider = if (script.tempEmail) "Mail.tm" else ""
+        val provider = if (script.tempEmail) "Emailnator" else ""
         val logger = registry.add(
             AutomationSessionState(
                 sessionId = id, scriptId = script.id, scriptName = script.name, headless = true,

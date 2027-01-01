@@ -338,6 +338,7 @@ object VaultRepository {
 
     fun markProfileUsed(profile: ActiveAutomationProfile) {
         if (profile.consumed.isEmpty()) return
+        profile.consumed.forEach { (group, rows) -> rows.forEach { reservations.remove("$group#$it") } }
         groups.value = groups.value.map { g ->
             val indices = profile.consumed[g.name] ?: return@map g
             val indexSet = indices.toSet()
@@ -363,7 +364,14 @@ object VaultRepository {
      * [needs] says how many fields of each type the script has (e.g. dob -> 2). That many unused entries are taken
      * for the type, so two date-of-birth boxes get two different values.
      */
-    fun acquireMergedProfile(groupNames: List<String>, mode: String, needs: Map<String, Int> = emptyMap()): ActiveAutomationProfile? {
+    // Rows in use by a running engine, so two runs at the same time never type the same data. Main thread only.
+    private val reservations = HashMap<String, Any>()
+
+    fun releaseReservations(owner: Any) {
+        reservations.values.removeAll { it === owner }
+    }
+
+    fun acquireMergedProfile(groupNames: List<String>, mode: String, needs: Map<String, Int> = emptyMap(), owner: Any? = null): ActiveAutomationProfile? {
         val chosenFields = mutableMapOf<String, String>()
         val chosenLists = mutableMapOf<String, MutableList<String>>()
         val consumed = mutableMapOf<String, List<Int>>()
@@ -379,7 +387,8 @@ object VaultRepository {
         for (name in groupNames) {
             val group = getGroup(name) ?: continue
             val indexedUnused = group.entries.mapIndexedNotNull { index, entry ->
-                if (!entry.used && entry.value.isNotBlank()) index to entry else null
+                val takenByOther = owner != null && reservations["$name#$index"].let { it != null && it !== owner }
+                if (!entry.used && !takenByOther && entry.value.isNotBlank()) index to entry else null
             }
             if (indexedUnused.isEmpty()) continue
             anyFound = true
@@ -459,6 +468,7 @@ object VaultRepository {
             if (!chosenFields.containsKey("surname") && parts.size > 1) chosenFields["surname"] = parts.last()
         }
 
+        if (owner != null) consumed.forEach { (group, rows) -> rows.forEach { reservations["$group#$it"] = owner } }
         return ActiveAutomationProfile(consumed, chosenFields, chosenLists)
     }
 

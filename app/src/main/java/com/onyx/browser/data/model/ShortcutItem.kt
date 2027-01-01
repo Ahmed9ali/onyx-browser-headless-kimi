@@ -74,24 +74,6 @@ data class ShortcutItem(
         fun getDefaultShortcuts(): List<ShortcutItem> {
             return listOf(
                 ShortcutItem(
-                    id = "sys_bookmarks",
-                    title = "Bookmarks",
-                    url = "onyx://bookmarks",
-                    iconType = ICON_BOOKMARKS
-                ),
-                ShortcutItem(
-                    id = "sys_history",
-                    title = "History",
-                    url = "onyx://history",
-                    iconType = ICON_HISTORY
-                ),
-                ShortcutItem(
-                    id = "sys_downloads",
-                    title = "Downloads",
-                    url = "onyx://downloads",
-                    iconType = ICON_DOWNLOADS
-                ),
-                ShortcutItem(
                     id = "default_google",
                     title = "Google",
                     url = "https://www.google.com",
