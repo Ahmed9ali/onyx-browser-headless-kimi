@@ -1,8 +1,12 @@
 package com.onyx.browser.automation
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +32,7 @@ import com.onyx.browser.R.drawable
 fun MyScriptsScreen(
     onBack: () -> Unit,
     onScriptClick: (String) -> Unit,
+    onOpenSessions: () -> Unit = {},
 ) {
     var scriptToDelete by remember { mutableStateOf<String?>(null) }
     var scriptToRename by remember { mutableStateOf<String?>(null) }
@@ -37,7 +42,7 @@ fun MyScriptsScreen(
     var runCountInput by remember { mutableStateOf("1") }
     val screenContext = LocalContext.current
     var scriptToImport by remember { mutableStateOf<AutomationScript?>(null) }
-    val pickScriptFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val pickScriptFile = rememberLauncherForActivityResult(PickAnyFile()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val found = ScriptShareController.fromFile(screenContext, uri)
         if (found == null) Toast.makeText(screenContext, "This is not a shared script .txt file", Toast.LENGTH_LONG).show()
@@ -74,7 +79,7 @@ fun MyScriptsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { pickScriptFile.launch(arrayOf("text/plain")) }) {
+            TextButton(onClick = { pickScriptFile.launch(Unit) }) {
                 Text("Import", color = AutomationTheme.colors.brand.accentBlue, fontSize = 14.sp)
             }
         }
@@ -173,7 +178,13 @@ fun MyScriptsScreen(
             onConfirm = {
                 val times = (runCountInput.toIntOrNull() ?: 1).coerceIn(1, 999)
                 scriptToRun = null
-                AutomationEngine.launchScriptFromList(script, screenContext, times)
+                if (runHeadless != script.headless) AutomationScriptRepository.saveScript(script.copy(headless = runHeadless))
+                if (runHeadless) {
+                    com.onyx.browser.automation.session.AutomationSessionManager.start(screenContext, script.copy(headless = true), times)
+                    onOpenSessions()
+                } else {
+                    AutomationEngine.launchScriptFromList(script, screenContext, times)
+                }
             },
             onDismiss = { scriptToRun = null },
             extra = {
@@ -336,4 +347,21 @@ private fun OverflowRow(
             fontSize = 14.sp,
         )
     }
+}
+
+/**
+ * "Get content" through a chooser: file manager apps are offered beside the system picker, so a script can come from any
+ * folder. The type is left open because many apps label a .txt file differently; [ScriptShareController] checks the file.
+ */
+private class PickAnyFile : ActivityResultContract<Unit, Uri?>() {
+    override fun createIntent(context: Context, input: Unit): Intent {
+        val pick = Intent(Intent.ACTION_GET_CONTENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra("android.content.extra.SHOW_ADVANCED", true)   // lists internal storage in the system picker
+        return Intent.createChooser(pick, "Choose a script file")
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
 }

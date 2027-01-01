@@ -95,7 +95,7 @@ fun AutomationNavHost(
                 onAddDataClick = { current = AutomationScreen.AddData(DataGroupType.RECURRING) },
                 onMyScriptsClick = { current = AutomationScreen.MyScripts },
                 onGroupClick = { name -> current = AutomationScreen.GroupDetail(name) },
-                onViewLogsClick = { current = AutomationScreen.MyData },
+                onViewLogsClick = { current = AutomationScreen.Sessions },
             )
 
             AutomationScreen.Sessions -> AutomationSessionsScreen(
@@ -139,7 +139,8 @@ fun AutomationNavHost(
 
             AutomationScreen.MyScripts -> MyScriptsScreen(
                 onBack = { current = AutomationScreen.Home },
-                onScriptClick = { current = AutomationScreen.ScriptDetail(it) }
+                onScriptClick = { current = AutomationScreen.ScriptDetail(it) },
+                onOpenSessions = { current = AutomationScreen.Sessions },
             )
             
             is AutomationScreen.ScriptDetail -> ScriptDetailScreen(

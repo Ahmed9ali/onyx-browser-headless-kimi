@@ -119,12 +119,9 @@ object ProfileManager {
         }
     }
 
-    /** [MODE_PER_TAB] (default), [MODE_SHARED] = the normal browser cookies, or a saved profile's id. */
+    /** Every new tab gets its own session: the screen that offered other choices is no longer reachable. */
     var newTabMode: String
-        get() {
-            val v = prefs?.getString(KEY_ACTIVE, null)
-            return if (v == MODE_SHARED || get(v)?.automatic == false) v!! else MODE_PER_TAB
-        }
+        get() = MODE_PER_TAB
         set(value) { prefs?.edit()?.putString(KEY_ACTIVE, value)?.apply() }
 
     /** A tab opened from a tab (link, popup, duplicate) keeps its parent's session; any other new tab follows [newTabMode]. */

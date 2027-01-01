@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""
+Emailnator All-in-One CLI (new-mail-only mode)
+Only shows messages that arrive AFTER 'start' generated the inbox.
+
+Commands:
+  start [dot|plus|googlemail|domain]  Generate inbox (default dot / .Gmail)
+  list                                Fetch new messages only + load bodies
+  wait [timeout]                      Wait for next new message (default 300s)
+  watch [interval]                    Poll continuously every N seconds (default 5)
+  show [index|latest]                 Show full message body
+  otp [index|latest]                  Extract OTP / code
+  link [index|latest]                 Extract best link(s)
+  extract [index|latest]              Show OTP + links + body
+  messages                            List loaded messages in this session
+  extend                              Extend domain inbox timer (10m kind only)
+  status                              Show current inbox status
+  help                                Show help
+  exit / quit                         Exit
+"""
+
+import re
+import sys
+import time
+from html import unescape
+
+try:
+    from emailnator import Emailnator, Kind, WaitTimeout, EmailnatorError
+except ImportError as e:
+    print("[!] Could not import 'emailnator' library.")
+    print("    Make sure you are inside the venv and the file is NOT named emailnator.py")
+    print("    Error:", e)
+    sys.exit(1)
+
+
+STATE = {
+    "client": None,
+    "box": None,
+    "email": None,
+    "kind": "dot",
+    "messages": [],          # loaded full Message objects (newest first)
+    "seen_keys": set(),      # keys already loaded in this session
+    "ignored_keys": set(),   # keys that existed at 'start' (must never show)
+    "start_ts": None,        # unix timestamp when inbox was created
+}
+
+
+# ---------- Helpers ----------
+
+def msg_key(msg_or_summary):
+    key = getattr(msg_or_summary, "key", None)
+    if key is not None:
+        return key
+    return (
+        getattr(msg_or_summary, "timestamp", None),
+        getattr(msg_or_summary, "sender_address", None)
+        or getattr(msg_or_summary, "sender", None),
+        getattr(msg_or_summary, "subject", None),
+    )
+
+
+def get_ts(msg):
+    ts = getattr(msg, "timestamp", None)
+    try:
+        return int(ts)
+    except Exception:
+        return None
+
+
+def is_after_start(msg):
+    """Strict filter: reject baseline/old messages."""
+    k = msg_key(msg)
+    if k in STATE["ignored_keys"]:
+        return False
+    ts = get_ts(msg)
+    if ts is not None and STATE["start_ts"] is not None:
+        # allow a small 5s clock-skew tolerance, reject anything older
+        if ts < STATE["start_ts"] - 5:
+            return False
+    return True
+
+
+def safe_get(obj, name, default=None):
+    try:
+        val = getattr(obj, name)
+        return default if val is None else val
+    except Exception:
+        return default
+
+
+def get_body_text(msg):
+    body = safe_get(msg, "body", "") or ""
+    if not body:
+        body = safe_get(msg, "html", "") or ""
+    if "<" in body and ">" in body:
+        txt = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", body)
+        txt = re.sub(r"(?i)<br\s*/?>", "\n", txt)
+        txt = re.sub(r"(?i)</(p|div|tr|li|h\d)>", "\n", txt)
+        txt = re.sub(r"<[^>]+>", " ", txt)
+        txt = unescape(txt)
+        body = txt
+    body = re.sub(r"[ \t]+", " ", body)
+    body = re.sub(r"\n\s*\n+", "\n\n", body)
+    return body.strip()
+
+
+def get_otp(msg):
+    code = safe_get(msg, "code", None)
+    if code:
+        return str(code)
+    codes = safe_get(msg, "codes", None)
+    if codes:
+        try:
+            first = list(codes)[0]
+            if first:
+                return str(first)
+        except Exception:
+            pass
+
+    text = get_body_text(msg)
+    patterns = [
+        r"(?:code|otp|pin|password|verification|verify|confirm|security)\s*(?:is|:|-|–)?\s*([0-9]{4,8})",
+        r"([0-9]{4,8})\s*(?:is\s+your|as\s+your)\s*(?:code|otp|pin|password|verification)",
+        r"\b([0-9]{6})\b",
+    ]
+    for p in patterns:
+        m = re.search(p, text, re.I)
+        if m:
+            return m.group(1)
+    return None
+
+
+def get_links(msg):
+    links = safe_get(msg, "links", None)
+    links = list(links) if links else []
+    text = get_body_text(msg)
+    raw_html = safe_get(msg, "html", "") or safe_get(msg, "body", "") or ""
+
+    if isinstance(raw_html, str) and "<" in raw_html:
+        links.extend(re.findall(r'href=["\']([^"\']+)["\']', raw_html, re.I))
+    links.extend(re.findall(r"https?://[^\s<>\"']+", text))
+
+    bad = [
+        "unsubscribe", "list-manage", "mailchimp", "sendgrid",
+        "mandrill", "sparkpost", "postmark", "mailgun",
+        "facebook.com", "twitter.com", "x.com", "instagram.com",
+        "linkedin.com", "youtube.com", "pinterest.com",
+        "doubleclick", "google.com/url", "emailnator.com",
+        "click.", "trk.", "track.",
+    ]
+    good_words = [
+        "confirm", "verify", "activate", "validate", "signup",
+        "register", "account", "auth", "email", "check",
+        "verify-email", "activate-account", "confirm-email",
+    ]
+
+    cleaned, seen = [], set()
+    for l in links:
+        if not l or not isinstance(l, str):
+            continue
+        if l.startswith("//"):
+            l = "https:" + l
+        if not l.startswith("http"):
+            continue
+        low = l.lower()
+        if any(b in low for b in bad):
+            continue
+        if re.search(r"\.(png|jpg|jpeg|gif|css|js|svg|webp)(\?|$)", low):
+            continue
+        if l in seen:
+            continue
+        seen.add(l)
+        cleaned.append(l)
+
+    def score(u):
+        s = 0
+        low = u.lower()
+        for w in good_words:
+            if w in low:
+                s += 3
+        if len(u) < 120:
+            s += 1
+        if "token=" in low or "code=" in low or "id=" in low:
+            s += 2
+        return -s
+
+    cleaned.sort(key=score)
+    return cleaned
+
+
+def ensure_box():
+    if not STATE["box"]:
+        print("[!] No inbox yet. Run 'start' first.")
+        return False
+    return True
+
+
+def load_all_messages(verbose=True):
+    """Fetch ONLY messages that arrived after 'start' and load their full bodies."""
+    if not ensure_box():
+        return []
+    box = STATE["box"]
+
+    try:
+        # include_old=False -> excludes everything marked by mark_seen()
+        summaries = box.messages(include_old=False)
+    except Exception as e:
+        print(f"[!] Failed to list messages: {e}")
+        return []
+
+    # extra safeguard filter
+    summaries = [s for s in summaries if is_after_start(s)]
+
+    if verbose:
+        print(f"[i] Inbox reports {len(summaries)} new message(s) since start.")
+
+    try:
+        summaries = sorted(
+            summaries,
+            key=lambda m: getattr(m, "timestamp", 0) or 0,
+            reverse=True,
+        )
+    except Exception:
+        pass
+
+    added = 0
+    for s in summaries:
+        k = msg_key(s)
+        if k in STATE["seen_keys"]:
+            continue
+        try:
+            full = box.get(s)
+        except Exception as e:
+            print(f"[!] Could not load message body: {e}")
+            full = s
+        if not is_after_start(full):
+            continue
+        STATE["messages"].append(full)
+        STATE["seen_keys"].add(k)
+        added += 1
+
+    try:
+        STATE["messages"].sort(
+            key=lambda m: getattr(m, "timestamp", 0) or 0,
+            reverse=True,
+        )
+    except Exception:
+        pass
+
+    if verbose:
+        if STATE["messages"]:
+            print(f"[+] Loaded {added} new; total {len(STATE['messages'])} message(s) since start:")
+            for i, m in enumerate(STATE["messages"]):
+                sender = safe_get(m, "sender_address", "?")
+                subj = safe_get(m, "subject", "?")
+                code = get_otp(m)
+                mark = f" | OTP: {code}" if code else ""
+                print(f"  [{i}] {sender} | {subj}{mark}")
+        else:
+            print("[i] No new messages since this inbox was created.")
+    return STATE["messages"]
+
+
+def resolve_message(arg):
+    msgs = STATE["messages"]
+    if not msgs:
+        load_all_messages(verbose=False)
+        msgs = STATE["messages"]
+    if not msgs:
+        print("[!] No new messages loaded. Wait for mail to arrive first.")
+        return None
+    if not arg or arg == "latest":
+        return msgs[0]
+    try:
+        idx = int(arg)
+        return msgs[idx]
+    except Exception:
+        print(f"[!] Invalid index '{arg}'. Use a number or 'latest'.")
+        return None
+
+
+# ---------- Commands ----------
+
+def cmd_start(arg=""):
+    kind_map = {
+        "": Kind.DOT_GMAIL,
+        "dot": Kind.DOT_GMAIL,
+        "gmail": Kind.DOT_GMAIL,
+        "plus": Kind.PLUS_GMAIL,
+        "googlemail": Kind.GOOGLEMAIL,
+        "domain": Kind.DOMAIN,
+    }
+    k = arg.strip().lower()
+    if k not in kind_map:
+        print(f"[!] Unknown kind '{k}'. Use: dot | plus | googlemail | domain")
+        return
+
+    print(f"[*] Creating inbox ({k or 'dot'})...")
+    STATE["start_ts"] = int(time.time())
+
+    try:
+        box = STATE["client"].create_inbox(kind_map[k])
+    except Exception as e:
+        print(f"[!] Failed to create inbox: {e}")
+        return
+
+    STATE["box"] = box
+    STATE["email"] = box.address
+    STATE["kind"] = k or "dot"
+    STATE["messages"] = []
+    STATE["seen_keys"] = set()
+    STATE["ignored_keys"] = set()
+
+    # --- Mark existing recycled mail as seen/ignored ---
+    try:
+        box.mark_seen()
+    except Exception:
+        pass
+
+    # Snapshot any existing old keys as a hard blocklist
+    try:
+        old_msgs = box.messages(include_old=True)
+        for old in old_msgs:
+            STATE["ignored_keys"].add(msg_key(old))
+        if old_msgs:
+            print(f"[i] Ignored {len(old_msgs)} old/recycled message(s) that existed before start.")
+    except Exception:
+        pass
+
+    print("=" * 60)
+    print(f"[+] Email: {box.address}")
+    print("=" * 60)
+    if STATE["kind"] == "domain":
+        print("[i] 10-minute @tmpnator.live inbox. Use 'extend' to reset timer.")
+    else:
+        print("[i] Gmail-style inbox active for Emailnator's retention window (~24h).")
+    print("[i] ONLY messages arriving AFTER this point will be shown.")
+    print("[i] Use 'wait', 'list', or 'watch' to fetch new messages.")
+
+
+def cmd_list():
+    load_all_messages(verbose=True)
+
+
+def cmd_wait(arg=""):
+    if not ensure_box():
+        return
+    timeout = 300
+    if arg.strip():
+        try:
+            timeout = int(arg.strip())
+        except Exception:
+            print("[!] Invalid timeout, using 300s.")
+    print(f"[*] Waiting up to {timeout}s for a new message...")
+    try:
+        msg = STATE["box"].wait_for(
+            timeout=timeout,
+            include_existing=False,
+            interval=5,
+        )
+    except WaitTimeout:
+        print("[!] Timed out — no new message arrived.")
+        return
+    except Exception as e:
+        print(f"[!] Wait error: {e}")
+        return
+
+    if not is_after_start(msg):
+        print("[!] Ignored an old message returned by API. Try 'wait' again.")
+        return
+
+    k = msg_key(msg)
+    if k not in STATE["seen_keys"]:
+        STATE["messages"].insert(0, msg)
+        STATE["seen_keys"].add(k)
+
+    print("\n[+] New message received!")
+    print("    From   :", safe_get(msg, "sender_address", "?"))
+    print("    Subject:", safe_get(msg, "subject", "?"))
+    otp = get_otp(msg)
+    if otp:
+        print("    OTP    :", otp)
+    links = get_links(msg)
+    if links:
+        print("    Link   :", links[0])
+    print("[i] Type 'show', 'otp', 'link', or 'extract' for details.")
+
+
+def cmd_watch(arg=""):
+    if not ensure_box():
+        return
+    interval = 5
+    if arg.strip():
+        try:
+            interval = max(2, int(arg.strip()))
+        except Exception:
+            pass
+    print(f"[*] Watching for new mail every {interval}s. Press Ctrl+C to stop.")
+    try:
+        while True:
+            try:
+                summaries = STATE["box"].messages(include_old=False)
+            except Exception as e:
+                print(f"[!] Poll error: {e}")
+                time.sleep(interval)
+                continue
+
+            summaries = [s for s in summaries if is_after_start(s)]
+            for s in summaries:
+                k = msg_key(s)
+                if k in STATE["seen_keys"]:
+                    continue
+                try:
+                    full = STATE["box"].get(s)
+                except Exception:
+                    full = s
+                if not is_after_start(full):
+                    continue
+                STATE["messages"].insert(0, full)
+                STATE["seen_keys"].add(k)
+                print("\n" + "=" * 50)
+                print("[+] NEW MESSAGE (after start)")
+                print("    From   :", safe_get(full, "sender_address", "?"))
+                print("    Subject:", safe_get(full, "subject", "?"))
+                otp = get_otp(full)
+                if otp:
+                    print("    OTP    :", otp)
+                links = get_links(full)
+                if links:
+                    print("    Link   :", links[0])
+                print("=" * 50)
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n[i] Watch stopped.")
+
+
+def cmd_show(arg=""):
+    msg = resolve_message(arg)
+    if not msg:
+        return
+    print("=" * 60)
+    print("From   :", safe_get(msg, "sender_address", "?"))
+    print("Subject:", safe_get(msg, "subject", "?"))
+    print("Time   :", safe_get(msg, "timestamp", "?"))
+    print("=" * 60)
+    print(get_body_text(msg)[:4000])
+    print("=" * 60)
+
+
+def cmd_otp(arg=""):
+    msg = resolve_message(arg)
+    if not msg:
+        return
+    otp = get_otp(msg)
+    if otp:
+        print(f"[+] OTP / Code: {otp}")
+    else:
+        print("[!] No OTP found in this message.")
+        print("--- Body preview ---")
+        print(get_body_text(msg)[:1000])
+
+
+def cmd_link(arg=""):
+    msg = resolve_message(arg)
+    if not msg:
+        return
+    links = get_links(msg)
+    if links:
+        print("[+] Confirmation / useful link(s):")
+        for i, l in enumerate(links[:10]):
+            print(f"  [{i}] {l}")
+    else:
+        print("[!] No usable link found.")
+
+
+def cmd_extract(arg=""):
+    msg = resolve_message(arg)
+    if not msg:
+        return
+    otp = get_otp(msg)
+    links = get_links(msg)
+    body = get_body_text(msg)
+
+    print("=" * 60)
+    print("From   :", safe_get(msg, "sender_address", "?"))
+    print("Subject:", safe_get(msg, "subject", "?"))
+    print("-" * 60)
+    print("OTP    :", otp if otp else "(not found)")
+    if links:
+        print("Links  :")
+        for l in links[:5]:
+            print("   ", l)
+    else:
+        print("Links  : (none)")
+    print("-" * 60)
+    print("Body   :")
+    print(body[:2000])
+    print("=" * 60)
+
+
+def cmd_messages():
+    if not STATE["messages"]:
+        print("[i] No new messages loaded since start. Run 'list' or 'wait'.")
+        return
+    print(f"[i] {len(STATE['messages'])} new message(s) loaded since start (newest first):")
+    for i, m in enumerate(STATE["messages"]):
+        sender = safe_get(m, "sender_address", "?")
+        subj = safe_get(m, "subject", "?")
+        otp = get_otp(m)
+        print(f"  [{i}] {sender} | {subj}" + (f" | OTP: {otp}" if otp else ""))
+
+
+def cmd_extend():
+    if not ensure_box():
+        return
+    if STATE["kind"] != "domain":
+        print("[!] Only @tmpnator.live (domain) inboxes support extend().")
+        return
+    try:
+        STATE["box"].extend()
+        print("[+] Inbox timer extended.")
+    except Exception as e:
+        print(f"[!] Extend failed: {e}")
+
+
+def cmd_status():
+    print(f"Email   : {STATE['email']}")
+    print(f"Kind    : {STATE['kind']}")
+    print(f"Loaded  : {len(STATE['messages'])} new message(s) since start")
+    print(f"Ignored : {len(STATE['ignored_keys'])} old message(s) blocked")
+    if STATE["start_ts"]:
+        print(f"Started : {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(STATE['start_ts']))}")
+    if STATE["kind"] == "domain":
+        print("Lifetime: 10 min (call 'extend' to reset)")
+    else:
+        print("Lifetime: Gmail inbox active while messages remain (~24h retention window)")
+
+
+def print_help():
+    print("""
+Commands:
+  start [dot|plus|googlemail|domain]  Generate inbox (default dot / .Gmail)
+  list                                Fetch ONLY new messages since start
+  wait [timeout]                      Wait for next new message (default 300s)
+  watch [interval]                    Poll continuously every N seconds (default 5)
+  show [index|latest]                 Show full message body
+  otp [index|latest]                  Extract OTP / code
+  link [index|latest]                 Extract best link(s)
+  extract [index|latest]              Show OTP + links + body
+  messages                            List loaded messages in this session
+  extend                              Extend domain inbox timer (10m kind only)
+  status                              Show current inbox status
+  help                                Show this help
+  exit / quit                         Exit
+""")
+
+
+# ---------- Main ----------
+
+def main():
+    print("=" * 60)
+    print(" Emailnator All-in-One CLI (new-mail-only)")
+    print("=" * 60)
+    print("Type 'start' to generate an inbox, or 'help' for commands.")
+
+    try:
+        STATE["client"] = Emailnator()
+    except Exception as e:
+        print("[!] Could not initialize Emailnator client:", e)
+        sys.exit(1)
+
+    try:
+        while True:
+            try:
+                line = input("\n> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\nBye.")
+                break
+
+            if not line:
+                continue
+            parts = line.split(maxsplit=1)
+            cmd = parts[0].lower()
+            arg = parts[1] if len(parts) > 1 else ""
+
+            if cmd in ("exit", "quit", "q"):
+                print("Bye.")
+                break
+            elif cmd == "help":
+                print_help()
+            elif cmd == "start":
+                cmd_start(arg)
+            elif cmd in ("list", "fetch", "all"):
+                cmd_list()
+            elif cmd == "wait":
+                cmd_wait(arg)
+            elif cmd == "watch":
+                cmd_watch(arg)
+            elif cmd == "show":
+                cmd_show(arg)
+            elif cmd in ("otp", "code"):
+                cmd_otp(arg)
+            elif cmd == "link":
+                cmd_link(arg)
+            elif cmd == "extract":
+                cmd_extract(arg)
+            elif cmd in ("messages", "msgs"):
+                cmd_messages()
+            elif cmd == "extend":
+                cmd_extend()
+            elif cmd == "status":
+                cmd_status()
+            else:
+                print(f"[!] Unknown command '{cmd}'. Type 'help'.")
+    finally:
+        try:
+            if STATE["client"]:
+                STATE["client"].close()
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main()
