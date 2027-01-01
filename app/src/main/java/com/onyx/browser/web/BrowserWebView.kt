@@ -203,14 +203,6 @@ class BrowserWebView @JvmOverloads constructor(
     }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
-        // recording / replay: no connection, so a focused field (a tap, or the page's own focus()) raises no keyboard
-        if (com.onyx.browser.automation.AutomationEngine.keyboardBlocked()) {
-            post {
-                (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
-                    ?.hideSoftInputFromWindow(windowToken, 0)
-            }
-            return null
-        }
         val ic = super.onCreateInputConnection(outAttrs)
         if (isIncognito) {
             outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING

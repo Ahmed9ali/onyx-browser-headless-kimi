@@ -297,7 +297,15 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
         val prefs = remember { BrowserPreferences.getInstance(context) }
 
         // Drag-to-reorder / drag-to-merge state for the main grid
-        val gridState = rememberLazyGridState()
+        // The list is laid out at the current tab from its first frame (one row above it stays in view), not scrolled there.
+        val startIndex = run {
+            val groupIds = currentGroups.map { it.id }.toSet()
+            fun keyOf(t: TabItem) = t.groupId?.takeIf { it in groupIds } ?: t.id
+            val keys = currentTabs.map { keyOf(it) }.distinct()
+            val at = currentTabs.firstOrNull { it.id == activeTab?.id }?.let { keys.indexOf(keyOf(it)) } ?: keys.lastIndex
+            ((at / spanCount - 1) * spanCount).coerceAtLeast(0)
+        }
+        val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = startIndex)
         val dragScope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val density = LocalDensity.current
@@ -698,16 +706,6 @@ class TabSwitcherBottomSheet @JvmOverloads constructor(
                         val displayKeys = if (dragEnabled && dragState.useLocalOrder) dragState.order.toList() else gridKeys
                         val ringColor = MaterialTheme.colorScheme.primary
                         val cardCornerPx = with(LocalDensity.current) { 20.dp.toPx() }
-                        // open where the user is: the current tab (or its group), else the newest one at the end
-                        LaunchedEffect(isViewingIncognito, isViewingGroupsOnly) {
-                            if (!isViewingGroupsOnly && tabSearchQuery.isBlank() && displayKeys.isNotEmpty()) {
-                                val current = activeTab?.let { a -> currentTabs.firstOrNull { it.id == a.id } }
-                                val gid = current?.groupId
-                                val key = if (gid != null && gid in validGroupIds) groupGridKey(gid) else current?.id
-                                val at = displayKeys.indexOfFirst { it == key }.takeIf { it >= 0 } ?: displayKeys.lastIndex
-                                gridState.scrollToItem(at)
-                            }
-                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

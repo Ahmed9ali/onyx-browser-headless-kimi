@@ -237,3 +237,9 @@ Single source of truth for Onyx Browser capabilities and status.
 - The tab list opens at the current tab. A link from another app closes the tab list and shows its tab, also when Android had destroyed the screen.
 - About: no update check, no update popup, no Support & Community section.
 - Homepage shortcuts: one sideways row; Bookmarks, History and Downloads tiles removed.
+
+## Round 21 notes
+- Keyboard during recording/replay: the main window is flagged `FLAG_ALT_FOCUSABLE_IM` (unless an app text box has focus), so no keyboard appears at all; the OTP prompt, paused, saving and captcha/data waits are unaffected.
+- A link from another app always opens in a new tab; open homepage tabs stay.
+- The tab list is laid out at the current tab from the first frame.
+- Scripts are shared as a `.txt` file and imported by picking a `.txt` file.

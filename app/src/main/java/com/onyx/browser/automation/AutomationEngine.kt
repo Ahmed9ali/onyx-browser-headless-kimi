@@ -241,6 +241,7 @@ open class AutomationEngineInstance {
      */
     fun keyboardBlocked(): Boolean {
         if (hudMode == HudMode.Recording) return hudRecordingPhase == RecordingPhase.Capturing && !hudRecordingPaused
+        if (hudOtpPrompt != null) return false   // the run is asking the person to type the code in the panel
         return when (hudState) {
             AutomationState.NAVIGATING, AutomationState.SCANNING, AutomationState.FILLING, AutomationState.CLICKING_NEXT,
             AutomationState.WAITING_SETTLE, AutomationState.CLEARING_DATA -> true

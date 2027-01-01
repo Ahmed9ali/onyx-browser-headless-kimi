@@ -2552,16 +2552,30 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
         binding.badgeBottomMenuUpdate.visibility = vis
     }
 
-    /** Recording and replay keep the keyboard away; applies the change at once when they start, pause or end. */
+    /**
+     * Recording and replay keep the keyboard away. The window itself is marked as not taking a keyboard, so a tap or the
+     * page's own focus() cannot raise it (not even for a moment). One of the app's own text boxes (address bar, find in
+     * page) still gets it.
+     */
     private fun setupAutomationKeyboardGuard() {
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused -> applyAutomationKeyboardGuard(focused) }
         lifecycleScope.launch {
             androidx.compose.runtime.snapshotFlow { com.onyx.browser.automation.AutomationEngine.keyboardBlocked() }
-                .collect { blocked ->
-                    val webView = tabManager.getActiveWebView() ?: return@collect
-                    val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    imm.restartInput(webView)
-                    if (blocked) imm.hideSoftInputFromWindow(webView.windowToken, 0)
-                }
+                .collect { applyAutomationKeyboardGuard(currentFocus) }
+        }
+    }
+
+    private fun applyAutomationKeyboardGuard(focused: View?) {
+        val block = com.onyx.browser.automation.AutomationEngine.keyboardBlocked() && focused !is android.widget.EditText
+        val flag = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        if (block == ((window.attributes.flags and flag) != 0)) return
+        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        if (block) {
+            imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)   // one already open: close it first
+            window.addFlags(flag)
+        } else {
+            window.clearFlags(flag)
+            focused?.let { view -> view.post { imm.restartInput(view) } }
         }
     }
 
@@ -3416,18 +3430,10 @@ class MainActivity : AppCompatActivity(), TabActionCallback {
         val isLocalDoc = com.onyx.browser.web.LocalFileLoader.isLocalFile(this, targetUrl) ||
                 com.onyx.browser.web.LocalFileLoader.isPreviewUrl(targetUrl)
 
-        val currentTab = tabManager.activeTab.value
-        val targetTab = if (currentTab != null && !currentTab.isIncognito && currentTab.url.isBlank()) {
-            // Current tab is an unused blank normal tab: reuse it
-            tabManager.updateActiveTab(targetUrl, targetUrl)
-            showWebView(currentTab, forceUrl = targetUrl)
-            currentTab
-        } else {
-            // Create a new normal tab for the incoming link so existing tabs remain intact
-            val newTab = tabManager.createNewTab(url = targetUrl, isIncognito = false, parentId = null)   // a link from another app is nobody's child: it must not land in the group of the tab last visited
-            displayTab(newTab)
-            newTab
-        }
+        // always a tab of its own: an open homepage tab stays as it was. No parent, so it does not join the group of the
+        // tab last visited.
+        val targetTab = tabManager.createNewTab(url = targetUrl, isIncognito = false, parentId = null)
+        displayTab(targetTab)
 
         if (isLocalDoc || intent.action == Intent.ACTION_VIEW) {
             localFileViewTabs.add(targetTab.id)
